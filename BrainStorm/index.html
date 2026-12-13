@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <title>Astra</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      font-family: system-ui, sans-serif;
+    }
+
+    #info {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      color: #fff;
+      background: rgba(0, 0, 0, .45);
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      line-height: 1.5;
+      pointer-events: none;
+    }
+
+    #near {
+      color: #9f9;
+      font-weight: 600;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="info">
+    <b>Astra</b> &mdash; click to look around, <b>WASD</b> move, <b>Shift</b> run<br>
+    VR: left stick move, right stick snap-turn<br>
+    Nearest: <span id="near">loading…</span>
+  </div>
+
+  <script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { VRButton } from 'three/addons/webxr/VRButton.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+
+    /* ------------------------------------------------------------------
+       MODEL TABLE  (sizes in metres)
+       h   = scale so the model is this tall
+       max = scale so its longest side is this long (flat or long things)
+       Tweak these numbers if anything looks too big or small.
+    ------------------------------------------------------------------- */
+    const MODELS = {
+      // groundOpaque: size and ground the model using only its solid parts, ignoring the
+      // see-through flame/smoke planes that hang below the logs. sink = extra metres into the ground.
+      Campfire: { file: 'Campfire.glb', h: 0.6, groundOpaque: true, sink: 0.05 },
+      Chest: { file: 'Chest2.glb', h: 0.7 },
+      Gun: { file: 'Gun.glb', max: 0.9 },
+      Orangebox: { file: 'Orangebox.glb', h: 0.6 },
+      Paving: { file: 'Paving.glb', max: 2.0, sink: 0.01 },
+      Sword: { file: 'Sword.glb', max: 1.1 },
+
+      // buildings & landmarks
+      AncientStaircase: { file: 'ancient_staircase_model.glb', h: 4.5 },
+      CartoonArchway: { file: 'CartoonArchway.glb', h: 4.5 },
+      CartoonBlacksmith: { file: 'CartoonBlacksmith.glb', h: 5.0 },
+      CartoonCottage: { file: 'CartoonCottage.glb', h: 5.5 },
+      Hut: { file: 'Hut.glb', h: 4.0 },
+      Mansion: { file: 'Mansion.glb', h: 8.5 },
+      Oaktree: { file: 'Oaktree.glb', h: 9 },
+
+      // characters & creatures
+      Adventurer: { file: 'Adventurer.glb', h: 1.75 },
+      BoywithGlasses: { file: 'BoywithGlasses.glb', h: 1.55 },
+      ElderlyCharacter: { file: 'elderlycharacter.glb', h: 1.7 },
+      Farmer: { file: 'farmer.glb', h: 1.75 },
+      Girl: { file: 'GirlwithBlueHair.glb', h: 1.65 },
+      landlord: { file: 'landlord.glb', h: 1.8 },
+      PirateGirl: { file: 'PirateGirl.glb', h: 1.65 },
+      PirateWoman: { file: 'PirateWoman.glb', h: 1.75 },
+      Punching: { file: 'punching.glb', h: 1.8 },
+      StoneGolem: { file: 'stonegolem.glb', h: 2.8 },
+      VikingWarrior: { file: 'viking_warrior.glb', h: 1.85 },
+      Warrior: { file: 'warrior.glb', h: 1.8 },
+    };
+
+    /* ---------- scene basics ---------- */
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x9ec9ee);
+    scene.fog = new THREE.Fog(0x9ec9ee, 40, 160);
+
+    const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 500);
+    camera.position.y = 1.6;               // desktop eye height (VR uses real head height)
+
+    // "dolly" carries the camera so we can move the player around in VR too
+    const dolly = new THREE.Group();
+    dolly.add(camera);
+    dolly.position.set(0, 0, 6);
+    scene.add(dolly);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.xr.enabled = true;
+    document.body.appendChild(renderer.domElement);
+    document.body.appendChild(VRButton.createButton(renderer));
+
+    /* ---------- light + ground ---------- */
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x4a6b3a, 1.0));
+    const sun = new THREE.DirectionalLight(0xfff2d6, 2.2);
+    sun.position.set(30, 50, 20);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 150 });
+    scene.add(sun);
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(400, 400),
+      new THREE.MeshStandardMaterial({ color: 0x3f8f35, roughness: 1 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    /* ---------- loading + normalising ---------- */
+    const loader = new GLTFLoader();
+
+    // bounding box of a model; with solidOnly it skips transparent / alpha-cut meshes (flames, smoke)
+    function measure(obj, solidOnly) {
+      obj.updateWorldMatrix(true, true);
+      const box = new THREE.Box3();
+      let found = false;
+      obj.traverse(o => {
+        if (!o.isMesh) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        if (solidOnly && mats.some(m => m.transparent || m.alphaTest > 0)) return;
+        box.expandByObject(o);
+        found = true;
+      });
+      return found ? box : new THREE.Box3().setFromObject(obj);
+    }
+
+    function loadTemplate(name) {
+      const def = MODELS[name];
+      return new Promise((resolve) => {
+        loader.load(`models/${def.file}`, (gltf) => {
+          const model = gltf.scene;
+          const solid = !!def.groundOpaque;
+
+          // scale to the target size
+          let box = measure(model, solid);
+          let size = box.getSize(new THREE.Vector3());
+          const s = def.h ? def.h / size.y : def.max / Math.max(size.x, size.y, size.z);
+          model.scale.setScalar(s);
+
+          // centre on x/z and sit the bottom on y = 0 (minus any sink)
+          box = measure(model, solid);
+          const c = box.getCenter(new THREE.Vector3());
+          model.position.set(-c.x, -box.min.y - (def.sink || 0), -c.z);
+
+          const wrapper = new THREE.Group();
+          wrapper.add(model);
+          wrapper.traverse(o => {
+            if (!o.isMesh) return;
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            const seeThrough = mats.some(m => m.transparent);
+            mats.forEach(m => { if (m.transparent) m.depthWrite = false; });   // avoids flame/smoke flicker
+            o.castShadow = !seeThrough;
+            o.receiveShadow = true;
+          });
+
+          size = box.getSize(new THREE.Vector3());
+          wrapper.userData.radius = Math.max(size.x, size.z) / 2;
+          wrapper.userData.label = name;
+          wrapper.userData.clips = gltf.animations;     // baked animations, if the file has any
+          resolve(wrapper);
+        }, undefined, (err) => {
+          console.warn(`Could not load models/${def.file}`, err);
+          resolve(null);
+        });
+      });
+    }
+
+    /* ---------- scattering ---------- */
+    // simple seeded random so the layout is the same every refresh
+    let seed = 7;
+    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+    const mixers = [];          // one AnimationMixer per animated model
+    const walkers = [];         // models that wander about
+
+    /* The landlord has no skeleton, so he "walks" procedurally: he heads to random spots
+       near the campfire with a stepping bob and sway. If he walks sideways or backwards,
+       change FRONT_OFFSET to Math.PI / 2, Math.PI or -Math.PI / 2. */
+    const FRONT_OFFSET = 0;
+    const WALKERS = {
+      landlord: { speed: 0.9, around: [0, -7], minR: 2.5, maxR: 6 },
+    };
+
+    function makeWalker(obj, cfg) {
+      const body = obj.children[0];
+      return { obj, body, cfg, baseY: body.position.y, target: null, wait: 0, phase: 0 };
+    }
+
+    function pickTarget(w) {
+      const [cx, cz] = w.cfg.around;
+      for (let i = 0; i < 40; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const d = w.cfg.minR + Math.random() * (w.cfg.maxR - w.cfg.minR);
+        const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+        if (placed.every(p => Math.hypot(p.x - x, p.z - z) > p.r + 0.6)) return { x, z };
+      }
+      return { x: cx + w.cfg.maxR, z: cz };
+    }
+
+    function updateWalker(w, dt) {
+      const { obj, body } = w;
+      if (w.wait > 0) {                       // standing about: settle the body
+        w.wait -= dt;
+        body.position.y += (w.baseY - body.position.y) * 0.2;
+        body.rotation.z *= 0.85; body.rotation.x *= 0.85;
+        return;
+      }
+      if (!w.target) w.target = pickTarget(w);
+
+      const dx = w.target.x - obj.position.x, dz = w.target.z - obj.position.z;
+      if (Math.hypot(dx, dz) < 0.25) { w.target = null; w.wait = 1.5 + Math.random() * 3; return; }
+
+      // turn smoothly towards the target
+      const want = Math.atan2(dx, dz) + FRONT_OFFSET;
+      let diff = want - obj.rotation.y;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      obj.rotation.y += Math.max(-2 * dt, Math.min(2 * dt, diff));
+
+      // only stride once roughly facing the right way
+      if (Math.abs(diff) < 0.5) {
+        const heading = obj.rotation.y - FRONT_OFFSET;
+        obj.position.x += Math.sin(heading) * w.cfg.speed * dt;
+        obj.position.z += Math.cos(heading) * w.cfg.speed * dt;
+        w.phase += dt * w.cfg.speed * 6;      // step rhythm
+        body.position.y = w.baseY + Math.abs(Math.sin(w.phase)) * 0.05;
+        body.rotation.z = Math.sin(w.phase) * 0.05;
+        body.rotation.x = 0.04;
+      }
+    }
+
+    const placed = [];          // { x, z, r } for overlap checking
+    const inspectable = [];     // for the "nearest" label
+
+    function put(template, x, z, rotY) {
+      const obj = SkeletonUtils.clone(template);
+      obj.position.set(x, 0, z);
+      obj.rotation.y = rotY;
+      obj.userData = template.userData;
+      scene.add(obj);
+      placed.push({ x, z, r: template.userData.radius });
+      inspectable.push(obj);
+
+      // play any animation baked into the file (e.g. the campfire flames), looping forever
+      const clips = template.userData.clips;
+      if (clips && clips.length) {
+        const mixer = new THREE.AnimationMixer(obj);
+        clips.forEach(clip => mixer.clipAction(clip).setLoop(THREE.LoopRepeat, Infinity).play());
+        mixers.push(mixer);
+      }
+
+      if (WALKERS[template.userData.label]) walkers.push(makeWalker(obj, WALKERS[template.userData.label]));
+    }
+
+    function scatter(template, count, minDist, maxDist, faceCentre = false, gap = 1.5) {
+      const r = template.userData.radius;
+      for (let n = 0; n < count; n++) {
+        for (let tries = 0; tries < 300; tries++) {
+          const a = rand() * Math.PI * 2;
+          const d = minDist + rand() * (maxDist - minDist);
+          const x = Math.cos(a) * d, z = Math.sin(a) * d;
+          if (placed.every(p => Math.hypot(p.x - x, p.z - z) > p.r + r + gap)) {
+            const rot = faceCentre ? Math.atan2(-x, -z) : rand() * Math.PI * 2;
+            put(template, x, z, rot);
+            break;
+          }
+        }
+      }
+    }
+
+    (async function build() {
+      const T = {};
+      await Promise.all(Object.keys(MODELS).map(async n => { T[n] = await loadTemplate(n); }));
+      const has = n => T[n];
+
+      // keep the spawn area clear
+      placed.push({ x: dolly.position.x, z: dolly.position.z, r: 2 });
+
+      // a short paved path leading from spawn towards the campfire
+      if (has('Paving')) {
+        const tile = T.Paving.userData.radius * 2;
+        for (let i = 0; i < 4; i++) put(T.Paving, 0, 3 - i * tile, 0);
+      }
+      if (has('Campfire')) put(T.Campfire, 0, -7, 0);
+
+      // little props and people gathered round the fire
+      const around = (n, x, z, rot) => { if (has(n)) put(T[n], x, z, rot); };
+      around('landlord', -2.0, -7.5, Math.PI / 2);
+      around('Girl', 2.0, -7.5, -Math.PI / 2);
+      around('Chest', -3.5, -5.0, 0.5);
+      around('Orangebox', 3.5, -5.0, -0.3);
+      around('Sword', -1.2, -4.5, 1.0);
+      around('Gun', 0.0, -4.0, 0.2);
+
+      // buildings & landmarks framing the clearing
+      around('CartoonArchway', 0, -16, 0);
+      around('CartoonCottage', -14, -12, Math.PI / 3);
+      around('CartoonBlacksmith', 14, -12, -Math.PI / 3);
+      around('Hut', -15, 2, Math.PI * 0.65);
+      around('Mansion', 0, -28, 0);
+      around('AncientStaircase', 16, 2, -Math.PI * 0.65);
+
+      // rest of the cast around the clearing
+      around('Adventurer', -6, -12, 0.4);
+      around('Farmer', -10, -8, Math.PI / 2);
+      around('ElderlyCharacter', -10, -4, Math.PI / 2);
+      around('BoywithGlasses', -11, 1, Math.PI * 0.6);
+      around('PirateGirl', 6, -12, -0.4);
+      around('PirateWoman', 8, -10, -0.6);
+      around('VikingWarrior', 10, -6, -Math.PI / 2);
+      around('Warrior', 10, -2, -Math.PI / 2);
+      around('StoneGolem', 12, 1, -Math.PI * 0.6);
+      around('Punching', -5, 1, 0.8);
+
+      // woodland further out
+      if (has('Oaktree')) scatter(T.Oaktree, 14, 32, 75, false, 2);
+
+      document.getElementById('near').textContent = '—';
+    })();
+
+    /* ---------- desktop controls ---------- */
+    const keys = {};
+    addEventListener('keydown', e => keys[e.code] = true);
+    addEventListener('keyup', e => keys[e.code] = false);
+
+    let pitch = 0;
+    renderer.domElement.addEventListener('click', () => {
+      if (!renderer.xr.isPresenting) renderer.domElement.requestPointerLock();
+    });
+    addEventListener('mousemove', e => {
+      if (document.pointerLockElement !== renderer.domElement) return;
+      dolly.rotation.y -= e.movementX * 0.0022;
+      pitch = Math.max(-1.4, Math.min(1.4, pitch - e.movementY * 0.0022));
+      camera.rotation.x = pitch;
+    });
+
+    /* ---------- movement ---------- */
+    const fwd = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    const head = new THREE.Vector3();
+    let snapReady = true;
+
+    function headingVectors() {
+      const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
+      cam.getWorldDirection(fwd);
+      fwd.y = 0; fwd.normalize();
+      right.crossVectors(fwd, up).normalize();
+    }
+
+    function moveDesktop(dt) {
+      headingVectors();
+      const speed = (keys.ShiftLeft || keys.ShiftRight ? 7 : 3.5) * dt;
+      if (keys.KeyW || keys.ArrowUp) dolly.position.addScaledVector(fwd, speed);
+      if (keys.KeyS || keys.ArrowDown) dolly.position.addScaledVector(fwd, -speed);
+      if (keys.KeyD || keys.ArrowRight) dolly.position.addScaledVector(right, speed);
+      if (keys.KeyA || keys.ArrowLeft) dolly.position.addScaledVector(right, -speed);
+    }
+
+    function moveVR(dt) {
+      const session = renderer.xr.getSession();
+      if (!session) return;
+      headingVectors();
+      for (const src of session.inputSources) {
+        const gp = src.gamepad;
+        if (!gp) continue;
+        const x = gp.axes[2] ?? 0, y = gp.axes[3] ?? 0;   // thumbstick
+        if (src.handedness === 'left') {
+          if (Math.abs(x) > 0.15) dolly.position.addScaledVector(right, x * 3 * dt);
+          if (Math.abs(y) > 0.15) dolly.position.addScaledVector(fwd, -y * 3 * dt);
+        } else if (src.handedness === 'right') {
+          if (Math.abs(x) < 0.4) snapReady = true;
+          else if (snapReady) {                           // 30 degree snap turn about your head
+            snapReady = false;
+            const a = -Math.sign(x) * Math.PI / 6;
+            renderer.xr.getCamera().getWorldPosition(head);
+            dolly.position.sub(head).applyAxisAngle(up, a).add(head);
+            dolly.rotation.y += a;
+          }
+        }
+      }
+    }
+
+    /* ---------- loop ---------- */
+    const nearEl = document.getElementById('near');
+    const eye = new THREE.Vector3();
+    let lastLabel = '';
+
+    const clock = new THREE.Clock();
+    renderer.setAnimationLoop(() => {
+      const dt = Math.min(clock.getDelta(), 0.1);
+      if (renderer.xr.isPresenting) moveVR(dt); else moveDesktop(dt);
+      for (const m of mixers) m.update(dt);
+      for (const w of walkers) updateWalker(w, dt);
+
+      // name of the closest thing, handy for inspecting
+      camera.getWorldPosition(eye);
+      let best = null, bestD = 1e9;
+      for (const o of inspectable) {
+        const d = Math.hypot(o.position.x - eye.x, o.position.z - eye.z) - o.userData.radius;
+        if (d < bestD) { bestD = d; best = o; }
+      }
+      const label = best ? `${best.userData.label} (${Math.max(bestD, 0).toFixed(1)} m)` : '—';
+      if (label !== lastLabel) { nearEl.textContent = label; lastLabel = label; }
+
+      renderer.render(scene, camera);
+    });
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+  </script>
+</body>
+
+</html>

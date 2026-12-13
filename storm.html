@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fight the Storm v0.07 — WebXR</title>
+  <link rel="stylesheet" href="./storm/styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="hud">
+    <strong>Fight the Storm v0.07</strong>
+    <span>WASD / Left Stick: Move · Shift / Click L-Stick: Sprint · E / Touch Lever: Drawbridge · Space: Test Shot</span>
+    <div id="sprintLine">Sprint: 5/5</div>
+    <div id="statusLine">Wave 1 — Protect the 9 villagers!</div>
+    <button id="turnBtn" class="hud-btn" type="button">Turn Mode: Snap (30°)</button>
+    <button id="seatedBtn" class="hud-btn" type="button">Seated Mode: Off</button>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { createStormCore } from './storm/core.js';
+    import { buildForest } from './storm/forest.js';
+    import { buildCastle } from './storm/castle.js';
+    import { buildDrawbridge } from './storm/drawbridge.js';
+
+    const turnBtn = document.getElementById('turnBtn');
+    const seatedBtn = document.getElementById('seatedBtn');
+    const sprintLine = document.getElementById('sprintLine');
+    const statusLine = document.getElementById('statusLine');
+
+    function reportError(label, err) {
+      const msg = err && err.message ? err.message : String(err);
+      if (statusLine) {
+        statusLine.textContent = `${label}: ${msg}`;
+      }
+    }
+
+    window.addEventListener('error', (e) => reportError('Error', e.error || e.message));
+    window.addEventListener('unhandledrejection', (e) => reportError('Async Error', e.reason));
+
+    let snapTurnEnabled = true;
+    turnBtn.addEventListener('click', () => {
+      snapTurnEnabled = !snapTurnEnabled;
+      turnBtn.textContent = snapTurnEnabled ? 'Turn Mode: Snap (30°)' : 'Turn Mode: Smooth';
+    });
+
+    const SEATED_STORAGE_KEY = 'storm_seated_mode_v1';
+    let seatedMode = localStorage.getItem(SEATED_STORAGE_KEY) === 'true';
+    function syncSeatedButton() {
+      seatedBtn.textContent = seatedMode ? 'Seated Mode: On' : 'Seated Mode: Off';
+    }
+    syncSeatedButton();
+
+    seatedBtn.addEventListener('click', () => {
+      seatedMode = !seatedMode;
+      try {
+        localStorage.setItem(SEATED_STORAGE_KEY, String(seatedMode));
+      } catch (_) {}
+      syncSeatedButton();
+    });
+
+    const CASTLE_X = 0;
+    const CASTLE_Z = -33;
+    const MAP_RADIUS = 66;
+
+    let forestRef = null;
+    let castleRef = null;
+    let drawbridgeRef = null;
+    let worldRef = null;
+
+    function isInRiverWater(x, z) {
+      if (!forestRef || !Number.isFinite(x) || !Number.isFinite(z)) return false;
+      // If standing on the lowered drawbridge spanning the river, you're dry!
+      if (drawbridgeRef && drawbridgeRef.isDrawbridgeLowered() && drawbridgeRef.isPointOnDrawbridge(x, z)) {
+        return false;
+      }
+      return Math.abs(z - forestRef.riverZ) < forestRef.riverHalfWidth + 0.35;
+    }
+
+    function getGroundHeight(x, z) {
+      if (!Number.isFinite(x) || !Number.isFinite(z)) return 0.02;
+      const seatedY = seatedMode ? 0.55 : 0;
+      const currentY = worldRef ? (worldRef.playerRig.position.y - seatedY) : 0.12;
+
+      if (drawbridgeRef) {
+        const bridgeH = drawbridgeRef.getDrawbridgeGroundHeight(x, z);
+        if (bridgeH !== null && Number.isFinite(bridgeH)) return bridgeH;
+      }
+      if (castleRef) {
+        const castleH = castleRef.getCastleGroundHeight(x, z, currentY);
+        if (castleH !== null && Number.isFinite(castleH)) return castleH;
+      }
+      if (isInRiverWater(x, z)) {
+        return -0.26;
+      }
+      return 0.02;
+    }
+
+    function getWaterFactor(x, z) {
+      return isInRiverWater(x, z) ? 0.45 : 1.0;
+    }
+
+    function isAnyoneOnDrawbridge() {
+      if (!drawbridgeRef || !worldRef) return false;
+      const px = worldRef.playerRig.position.x;
+      const pz = worldRef.playerRig.position.z;
+      return drawbridgeRef.isPointOnDrawbridge(px, pz);
+    }
+
+    const world = createStormCore({
+      castleX: CASTLE_X,
+      castleZ: CASTLE_Z,
+      mapBoundaryRadius: MAP_RADIUS,
+      getSnapTurnEnabled: () => snapTurnEnabled,
+      getSeatedOffset: () => (seatedMode ? 0.55 : 0),
+      getGroundHeight,
+      getWaterFactor: () => getWaterFactor(world.playerRig.position.x, world.playerRig.position.z),
+      isPositionBlocked: (x, y, z) => {
+        if (drawbridgeRef && drawbridgeRef.isPortcullisBlockingPoint(x, z, y)) {
+          return true;
+        }
+        return false;
+      },
+      onFallLanded: ({ fromSurface, x, y, z }) => {
+        if (fromSurface === 'walkway') {
+          // Exception: if you step off the walkway and land on the stairs, you do NOT get stunned!
+          const landedSample = castleRef ? castleRef.sampleCastleSurface(x, z, y) : null;
+          if (landedSample && landedSample.surface === 'stair') {
+            statusLine.textContent = 'Landed safely on the stairs!';
+            return;
+          }
+          world.triggerWalkwayStun(5.0);
+          statusLine.textContent = 'Fell off the walkway! Stunned for 5 seconds...';
+        } else if (fromSurface === 'stair') {
+          statusLine.textContent = 'Stepped off the stairs — no stun effect.';
+        }
+      },
+      onInteractHit: (hits) => {
+        if (!hits || hits.length === 0) return;
+        const obj = hits[0].object;
+        if (obj?.userData?.onInteract) {
+          obj.userData.onInteract();
+        }
+      },
+      onSelectTrigger: (handIdx, ctrl) => {
+        spawnTestProjectileFromController(ctrl);
+      }
+    });
+    worldRef = world;
+
+    const forest = buildForest({
+      scene: world.scene,
+      castleX: CASTLE_X,
+      castleZ: CASTLE_Z,
+      mapBoundaryRadius: MAP_RADIUS,
+      registerSolidCylinder: world.registerSolidCylinder
+    });
+    forestRef = forest;
+
+    const castle = buildCastle({
+      scene: world.scene,
+      castleX: CASTLE_X,
+      castleZ: CASTLE_Z,
+      registerWallSegment: world.registerWallSegment
+    });
+    castleRef = castle;
+
+    const drawbridge = buildDrawbridge({
+      scene: world.scene,
+      castleX: CASTLE_X,
+      frontZ: castle.frontZ,
+      riverZ: forest.riverZ,
+      riverHalfWidth: forest.riverHalfWidth,
+      gateHalfWidth: castle.gateHalfWidth,
+      groundY: castle.groundY,
+      interactiveObjects: world.interactiveObjects,
+      onStatusMessage: (msg) => {
+        statusLine.textContent = msg;
+      }
+    });
+    drawbridgeRef = drawbridge;
+
+    world.playerRig.position.y = getGroundHeight(
+      world.playerRig.position.x,
+      world.playerRig.position.z
+    ) + (seatedMode ? 0.55 : 0);
+
+    // Lightweight test projectiles so you can shoot through the portcullis & hit chains 5x
+    const projectiles = [];
+    const projGeo = new THREE.SphereGeometry(0.11, 6, 6);
+    const projMat = new THREE.MeshBasicMaterial({ color: '#fde047' });
+
+    function spawnProjectile(origin, dir) {
+      const mesh = new THREE.Mesh(projGeo, projMat);
+      mesh.position.copy(origin);
+      world.scene.add(mesh);
+      projectiles.push({
+        mesh,
+        vel: dir.clone().normalize().multiplyScalar(26),
+        life: 2.5
+      });
+    }
+
+    function spawnTestProjectileFromCamera() {
+      const origin = new THREE.Vector3();
+      const dir = new THREE.Vector3();
+      world.camera.getWorldPosition(origin);
+      world.camera.getWorldDirection(dir);
+      origin.addScaledVector(dir, 0.5);
+      spawnProjectile(origin, dir);
+    }
+
+    function spawnTestProjectileFromController(ctrl) {
+      const origin = new THREE.Vector3();
+      const dir = new THREE.Vector3(0, 0, -1);
+      ctrl.updateMatrixWorld(true);
+      origin.setFromMatrixPosition(ctrl.matrixWorld);
+      dir.applyQuaternion(ctrl.getWorldQuaternion(new THREE.Quaternion())).normalize();
+      spawnProjectile(origin, dir);
+    }
+
+    function updateProjectiles(dt) {
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const p = projectiles[i];
+        p.life -= dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+
+        // Passes straight through the portcullis and checks drawbridge chain hitboxes
+        if (drawbridgeRef && drawbridgeRef.checkProjectileHit(p.mesh.position, 0.14)) {
+          world.scene.remove(p.mesh);
+          projectiles.splice(i, 1);
+          continue;
+        }
+
+        if (p.life <= 0 || p.mesh.position.y <= -0.5) {
+          world.scene.remove(p.mesh);
+          projectiles.splice(i, 1);
+        }
+      }
+    }
+
+    const keysDown = new Set();
+    window.addEventListener('keydown', (e) => {
+      keysDown.add(e.code);
+      if (e.code === 'KeyE' && drawbridgeRef) {
+        const distToLever = world.playerRig.position.distanceTo(drawbridgeRef.leverWorldPos);
+        if (distToLever < 2.6) {
+          drawbridgeRef.tryOperateLever(isAnyoneOnDrawbridge);
+        }
+      } else if (e.code === 'Space') {
+        spawnTestProjectileFromCamera();
+      }
+    });
+    window.addEventListener('keyup', (e) => keysDown.delete(e.code));
+
+    const clock = new THREE.Clock();
+    const fwd = new THREE.Vector3();
+    const right = new THREE.Vector3();
+    let wasInWater = false;
+
+    function trackSurfaceBeforeFall() {
+      if (!castleRef || !worldRef || worldRef.getIsFalling()) return;
+      const seatedY = seatedMode ? 0.55 : 0;
+      const px = worldRef.playerRig.position.x;
+      const py = worldRef.playerRig.position.y - seatedY;
+      const pz = worldRef.playerRig.position.z;
+      const sample = castleRef.sampleCastleSurface(px, pz, py);
+      worldRef.setCurrentFallSurfaceHint(sample ? sample.surface : 'outside');
+    }
+
+    world.renderer.setAnimationLoop(() => {
+      try {
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const elapsed = clock.elapsedTime;
+
+        forest.update(dt, elapsed);
+        castle.update(dt, elapsed);
+        drawbridge.update(dt, {
+          playerPos: world.playerRig.position,
+          controllers: world.controllers,
+          isAnyoneOnBridge: isAnyoneOnDrawbridge
+        });
+        updateProjectiles(dt);
+        world.updateStunState(dt, elapsed);
+
+        if (world.renderer.xr.isPresenting) {
+          trackSurfaceBeforeFall();
+          world.updateThumbstickLocomotion(dt, elapsed);
+        } else {
+          trackSurfaceBeforeFall();
+          world.camera.getWorldDirection(fwd);
+          fwd.y = 0;
+          if (fwd.lengthSq() > 1e-6) fwd.normalize();
+          right.crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+
+          let moveF = 0;
+          let moveR = 0;
+          if (keysDown.has('KeyW') || keysDown.has('ArrowUp')) moveF += 1;
+          if (keysDown.has('KeyS') || keysDown.has('ArrowDown')) moveF -= 1;
+          if (keysDown.has('KeyD') || keysDown.has('ArrowRight')) moveR += 1;
+          if (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) moveR -= 1;
+
+          const canMove = world.getStunRemaining() <= 0;
+          const isMoving = canMove && (moveF !== 0 || moveR !== 0);
+          const wantsSprint = canMove && (keysDown.has('ShiftLeft') || keysDown.has('ShiftRight'));
+          world.updateSprintState(dt, wantsSprint, isMoving);
+
+          if (isMoving) {
+            const speed = world.getEffectiveMoveSpeed(4.8);
+            const prevX = world.playerRig.position.x;
+            const prevZ = world.playerRig.position.z;
+            world.playerRig.position.addScaledVector(fwd, moveF * speed * dt);
+            world.playerRig.position.addScaledVector(right, moveR * speed * dt);
+
+            const checkY = world.playerRig.position.y - (seatedMode ? 0.55 : 0);
+            if (drawbridge.isPortcullisBlockingPoint(world.playerRig.position.x, world.playerRig.position.z, checkY)) {
+              world.playerRig.position.x = prevX;
+              world.playerRig.position.z = prevZ;
+            }
+            world.resolveWorldCollisions();
+          }
+
+          world.updateVerticalAndFall(dt, elapsed);
+          world.controls.update();
+        }
+
+        const stunLeft = world.getStunRemaining();
+        if (stunLeft > 0) {
+          statusLine.textContent = `Stunned from walkway fall: ${stunLeft.toFixed(1)}s`;
+        } else if (!world.getIsFalling()) {
+          const inWater = isInRiverWater(world.playerRig.position.x, world.playerRig.position.z);
+          if (inWater && !wasInWater) {
+            statusLine.textContent = 'Wading through the river — movement slowed!';
+          } else if (!inWater && wasInWater) {
+            statusLine.textContent = 'Back on dry ground.';
+          }
+          wasInWater = inWater;
+        }
+
+        const sprintInfo = world.getSprintInfo();
+        const sVal = Math.floor(sprintInfo.charge + 0.01);
+        sprintLine.textContent = sprintInfo.isSprinting
+          ? `Sprint: SPRINTING (${sVal}/${sprintInfo.max})`
+          : `Sprint: ${sVal}/${sprintInfo.max}`;
+
+        world.renderer.render(world.scene, world.camera);
+      } catch (err) {
+        reportError('Loop Error', err);
+      }
+    });
+  </script>
+</body>
+</html>

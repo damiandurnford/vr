@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Glass Tower (v0.25 — Princess & Arched Gate)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #041218;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    #hud {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 10;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(4, 22, 32, 0.85);
+      color: #ecfeff;
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      backdrop-filter: blur(8px);
+      font-size: 13px;
+      line-height: 1.45;
+      max-width: 540px;
+    }
+    #hud strong { display: block; font-size: 14px; margin-bottom: 2px; color: #67e8f9; }
+    #hud span { display: block; color: #a5f3fc; margin-bottom: 6px; }
+    #statsLine {
+      display: block;
+      color: #fda4af;
+      font-size: 12px;
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+    #keyLine {
+      display: block;
+      color: #6ee7b7;
+      font-size: 12px;
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+    #escortLine {
+      display: block;
+      color: #f9a8d4;
+      font-size: 12px;
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+    #statusLine {
+      display: block;
+      color: #fde68a;
+      font-size: 12px;
+      margin-bottom: 8px;
+      min-height: 17px;
+    }
+    .hud-controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    .hud-btn {
+      padding: 6px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(34, 211, 238, 0.5);
+      background: rgba(34, 211, 238, 0.16);
+      color: #cffafe;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .hud-btn:hover { background: rgba(34, 211, 238, 0.28); }
+
+    #redFlash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle, rgba(239, 68, 68, 0.15) 35%, rgba(220, 38, 38, 0.72) 100%);
+      opacity: 0;
+      transition: opacity 0.25s ease-out;
+      z-index: 20;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(2, 9, 18, 0.78);
+      z-index: 30;
+    }
+    .modal-card {
+      padding: 24px 30px;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(251, 113, 133, 0.6);
+      text-align: center;
+      color: #fff1f2;
+      max-width: 380px;
+    }
+    .modal-card h2 { font-size: 24px; color: #fb7185; margin-bottom: 8px; }
+    .modal-card p { font-size: 13px; color: #fecdd3; margin-bottom: 16px; }
+    .win-card {
+      border-color: rgba(244, 114, 182, 0.85);
+      color: #fdf2f8;
+    }
+    .win-card h2 { color: #f472b6; }
+    .win-card p { color: #fbcfe8; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="redFlash"></div>
+
+  <div id="gameOverModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h2 id="gameOverTitle">Game Over</h2>
+      <p id="gameOverText">You ran out of hearts! Pull either VR trigger or click below to try again.</p>
+      <button id="tryAgainBtn" class="hud-btn" type="button">Try Again</button>
+    </div>
+  </div>
+
+  <div id="victoryModal" class="modal-backdrop">
+    <div class="modal-card win-card">
+      <h2>You Rescued the Princess!</h2>
+      <p id="victoryDetail">You brought the princess safely to the arched gate on the boundary wall!</p>
+      <button id="playAgainBtn" class="hud-btn" type="button">Play Again</button>
+    </div>
+  </div>
+
+  <div id="hud">
+    <strong>The Glass Tower v0.25</strong>
+    <span>WASD / Left Stick: Move · Mouse / Right Stick: Look/Turn · R: Reset</span>
+    <div id="statsLine">Hearts: 5/5 · Shots L:5/5 R:5/5 · Run: 5/5</div>
+    <div id="keyLine">Diamonds collected: 0/6</div>
+    <div id="escortLine">Princess: Wandering on Top Floor (5/5 Hearts)</div>
+    <div id="statusLine"></div>
+    <div class="hud-controls">
+      <button id="modeBtn" class="hud-btn" type="button">Mode: Normal</button>
+      <button id="stanceBtn" class="hud-btn" type="button">View: Standing</button>
+      <button id="turnModeBtn" class="hud-btn" type="button">Turn Mode: Snap (30°)</button>
+      <button id="resetBtn" class="hud-btn" type="button">Reset Run</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { createBaseWorld } from './1.js';
+    import { buildTowerSystems } from './2.js';
+
+    window.addEventListener('error', (ev) => {
+      const el = document.getElementById('statusLine');
+      if (el) el.textContent = `Error: ${ev.message}`;
+    });
+
+    const CONFIG = {
+      towerX: 0,
+      towerZ: -34,
+      hillTopY: 5.0,
+      hillBaseRadius: 34,
+      hillTopRadius: 13.5,
+      numLevels: 7,
+      floorHeight: 3.4,
+      segments: 16,
+      groundEntranceSeg: 15,
+      liftShaftRadius: 2.55,
+      balconyOuterRadius: 10.6,
+      armsReachDist: 1.15,
+      liftEnterPauseSec: 0.85
+    };
+
+    const PRINCESS_MAX_HEARTS = 5;
+    const topLevelIndex = CONFIG.numLevels - 1;
+    const topFloorY = CONFIG.hillTopY + topLevelIndex * CONFIG.floorHeight;
+    const boundaryRadius = Math.max(CONFIG.balconyOuterRadius + 14, CONFIG.hillBaseRadius + 10);
+
+    let princessHearts = PRINCESS_MAX_HEARTS;
+    let princessInvuln = 0;
+    let princessFollowing = false;
+    let princessRescued = false;
+    let princessLost = false;
+
+    const redFlashEl = document.getElementById('redFlash');
+    const gameOverModal = document.getElementById('gameOverModal');
+    const gameOverTitle = document.getElementById('gameOverTitle');
+    const gameOverText = document.getElementById('gameOverText');
+    const tryAgainBtn = document.getElementById('tryAgainBtn');
+    const victoryModal = document.getElementById('victoryModal');
+    const victoryDetail = document.getElementById('victoryDetail');
+    const playAgainBtn = document.getElementById('playAgainBtn');
+    const statsLine = document.getElementById('statsLine');
+    const keyLine = document.getElementById('keyLine');
+    const escortLine = document.getElementById('escortLine');
+    const statusLine = document.getElementById('statusLine');
+
+    let flashTimeout = null;
+    function triggerRedFlash() {
+      redFlashEl.style.opacity = '1';
+      clearTimeout(flashTimeout);
+      flashTimeout = setTimeout(() => {
+        redFlashEl.style.opacity = '0';
+      }, 220);
+    }
+
+    function showGameOver(visible, title = 'Game Over', body = 'You ran out of hearts! Pull either VR trigger or click below to try again.') {
+      gameOverTitle.textContent = title;
+      gameOverText.textContent = body;
+      gameOverModal.style.display = visible ? 'flex' : 'none';
+    }
+
+    let statusTimer = null;
+    function setStatus(msg) {
+      statusLine.textContent = msg;
+      clearTimeout(statusTimer);
+      statusTimer = setTimeout(() => {
+        statusLine.textContent = '';
+      }, 4200);
+    }
+
+    function updateStatsHud({ leftShots, rightShots, maxShots, runCharge, maxRunCharge, hearts, maxHearts, isRunning }) {
+      const runLabel = isRunning ? 'RUN!' : `${Math.floor(runCharge + 0.01)}/${maxRunCharge}`;
+      statsLine.textContent = `Hearts: ${hearts}/${maxHearts} · Shots L:${leftShots}/${maxShots} R:${rightShots}/${maxShots} · Run: ${runLabel}`;
+    }
+
+    function updateKeyHud(keysSet) {
+      keyLine.textContent = keysSet && keysSet.size > 0
+        ? `Diamonds (${keysSet.size}/6): ${Array.from(keysSet).join(', ')}`
+        : 'Diamonds collected: 0/6';
+    }
+
+    function refreshEscortHud() {
+      if (princessRescued) {
+        escortLine.textContent = `Princess: Rescued! (${princessHearts}/${PRINCESS_MAX_HEARTS} Hearts)`;
+      } else if (!princessFollowing) {
+        escortLine.textContent = `Princess: Wandering on Top Floor (${princessHearts}/${PRINCESS_MAX_HEARTS} Hearts)`;
+      } else {
+        escortLine.textContent = `Princess: Following You (${princessHearts}/${PRINCESS_MAX_HEARTS} Hearts) — Reach Arched Gate!`;
+      }
+    }
+
+    let towerSystems = null;
+
+    let gameMode = 'normal';
+    const modeBtn = document.getElementById('modeBtn');
+    modeBtn.addEventListener('click', () => {
+      gameMode = gameMode === 'normal' ? 'easy' : 'normal';
+      modeBtn.textContent = gameMode === 'normal' ? 'Mode: Normal' : 'Mode: Easy (Auto-Heal)';
+      if (towerSystems) towerSystems.rebuildLevelSentries();
+      setStatus(gameMode === 'easy'
+        ? 'Easy mode: fewer blobs, 10s respawn, hearts auto-recharge'
+        : 'Normal mode: more blobs, 18s respawn, collect hearts in maze');
+    });
+
+    let seatedMode = false;
+    const stanceBtn = document.getElementById('stanceBtn');
+    stanceBtn.addEventListener('click', () => {
+      const prevOffset = seatedMode ? 0.55 : 0;
+      seatedMode = !seatedMode;
+      const newOffset = seatedMode ? 0.55 : 0;
+      stanceBtn.textContent = seatedMode ? 'View: Seated' : 'View: Standing';
+      if (world && world.playerRig) {
+        world.playerRig.position.y += (newOffset - prevOffset);
+      }
+      setStatus(seatedMode ? 'Seated mode enabled (+0.55m eye height)' : 'Standing mode enabled');
+    });
+
+    let snapTurnEnabled = true;
+    const turnModeBtn = document.getElementById('turnModeBtn');
+    turnModeBtn.addEventListener('click', () => {
+      snapTurnEnabled = !snapTurnEnabled;
+      turnModeBtn.textContent = snapTurnEnabled
+        ? 'Turn Mode: Snap (30°)'
+        : 'Turn Mode: Smooth';
+    });
+
+    const world = createBaseWorld({
+      towerX: CONFIG.towerX,
+      towerZ: CONFIG.towerZ,
+      hillTopY: CONFIG.hillTopY,
+      hillBaseRadius: CONFIG.hillBaseRadius,
+      hillTopRadius: CONFIG.hillTopRadius,
+      balconyOuterRadius: CONFIG.balconyOuterRadius,
+      liftShaftRadius: CONFIG.liftShaftRadius,
+      numLevels: CONFIG.numLevels,
+      floorHeight: CONFIG.floorHeight,
+      getSnapTurnEnabled: () => snapTurnEnabled,
+      onInteractHit: (hits) => towerSystems ? towerSystems.onInteractHit(hits) : false,
+      getLiftState: () => towerSystems
+        ? towerSystems.getLiftState()
+        : { riding: false, liftY: CONFIG.hillTopY + (seatedMode ? 0.55 : 0) }
+    });
+
+    towerSystems = buildTowerSystems({
+      scene: world.scene,
+      camera: world.camera,
+      renderer: world.renderer,
+      playerRig: world.playerRig,
+      interactiveObjects: world.interactiveObjects,
+      registerWallSegment: world.registerWallSegment,
+      config: CONFIG,
+      ui: {
+        setStatus,
+        updateKeyHud,
+        updateStatsHud,
+        getGameMode: () => gameMode,
+        getSeatedOffset: () => (seatedMode ? 0.55 : 0),
+        triggerRedFlash,
+        showGameOver: (vis) => showGameOver(vis)
+      }
+    });
+
+    const { scene, camera, renderer, playerRig } = world;
+
+    // =========================================================================
+    // FLOATING 3D VICTORY SIGN (VR CAMERA)
+    // =========================================================================
+    const victorySign = new THREE.Group();
+    victorySign.position.set(0, -0.04, -1.45);
+    victorySign.visible = false;
+    camera.add(victorySign);
+
+    const vCanvas = document.createElement('canvas');
+    vCanvas.width = 512;
+    vCanvas.height = 256;
+    const vCtx = vCanvas.getContext('2d');
+    vCtx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    vCtx.fillRect(16, 24, 480, 208);
+    vCtx.strokeStyle = '#f472b6';
+    vCtx.lineWidth = 8;
+    vCtx.strokeRect(16, 24, 480, 208);
+    vCtx.fillStyle = '#f9a8d4';
+    vCtx.font = 'bold 44px system-ui, sans-serif';
+    vCtx.textAlign = 'center';
+    vCtx.fillText('PRINCESS RESCUED!', 256, 114);
+    vCtx.fillStyle = '#fdf2f8';
+    vCtx.font = '24px system-ui, sans-serif';
+    vCtx.fillText('Reached the Arched Gate · Pull Trigger', 256, 174);
+
+    const vMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.98, 0.49),
+      new THREE.MeshBasicMaterial({
+        map: new THREE.CanvasTexture(vCanvas),
+        transparent: true,
+        depthTest: false
+      })
+    );
+    vMesh.renderOrder = 999;
+    victorySign.add(vMesh);
+
+    // =========================================================================
+    // TOP FLOOR PRINCESS QUARTERS (BED, SIDE TABLE, GLOWING CANDLE)
+    // =========================================================================
+    const roomGroup = new THREE.Group();
+    roomGroup.position.set(CONFIG.towerX + 5.2, topFloorY, CONFIG.towerZ - 4.8);
+    scene.add(roomGroup);
+
+    const bedFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(1.7, 0.32, 2.2),
+      new THREE.MeshStandardMaterial({ color: '#451a03', roughness: 0.65 })
+    );
+    bedFrame.position.set(0, 0.16, 0);
+    bedFrame.castShadow = true;
+    roomGroup.add(bedFrame);
+
+    const blanket = new THREE.Mesh(
+      new THREE.BoxGeometry(1.52, 0.18, 1.55),
+      new THREE.MeshStandardMaterial({ color: '#db2777', roughness: 0.75 })
+    );
+    blanket.position.set(0, 0.38, 0.22);
+    roomGroup.add(blanket);
+
+    const pillow = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.14, 0.45),
+      new THREE.MeshStandardMaterial({ color: '#fdf2f8', roughness: 0.6 })
+    );
+    pillow.position.set(0, 0.37, -0.72);
+    roomGroup.add(pillow);
+
+    const sideTable = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 0.38, 0.68, 16),
+      new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.55 })
+    );
+    sideTable.position.set(1.25, 0.34, -0.65);
+    sideTable.castShadow = true;
+    roomGroup.add(sideTable);
+
+    const candleStick = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.07, 0.26, 12),
+      new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.4 })
+    );
+    candleStick.position.set(1.25, 0.81, -0.65);
+    roomGroup.add(candleStick);
+
+    const candleFlame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.065, 0.18, 10),
+      new THREE.MeshBasicMaterial({ color: '#fbbf24' })
+    );
+    candleFlame.position.set(1.25, 1.02, -0.65);
+    roomGroup.add(candleFlame);
+
+    const candleLight = new THREE.PointLight('#fb923c', 7.5, 9);
+    candleLight.position.set(1.25, 1.15, -0.65);
+    roomGroup.add(candleLight);
+
+    // =========================================================================
+    // PRINCESS NPC (WANDERS TOP FLOOR -> FOLLOWS PLAYER -> 5 HEARTS)
+    // =========================================================================
+    const princessGroup = new THREE.Group();
+    princessGroup.position.set(CONFIG.towerX + 3.6, topFloorY, CONFIG.towerZ - 2.6);
+    scene.add(princessGroup);
+
+    const dressMesh = new THREE.Mesh(
+      new THREE.ConeGeometry(0.36, 1.05, 16),
+      new THREE.MeshStandardMaterial({
+        color: '#f472b6',
+        emissive: '#be185d',
+        emissiveIntensity: 0.35,
+        roughness: 0.4
+      })
+    );
+    dressMesh.position.y = 0.525;
+    dressMesh.castShadow = true;
+    princessGroup.add(dressMesh);
+
+    const headMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.2, 16, 16),
+      new THREE.MeshStandardMaterial({ color: '#fde68a', roughness: 0.5 })
+    );
+    headMesh.position.y = 1.22;
+    princessGroup.add(headMesh);
+
+    const crownMesh = new THREE.Mesh(
+      new THREE.ConeGeometry(0.13, 0.18, 6),
+      new THREE.MeshStandardMaterial({
+        color: '#facc15',
+        emissive: '#eab308',
+        emissiveIntensity: 0.8,
+        metalness: 0.7,
+        roughness: 0.2
+      })
+    );
+    crownMesh.position.y = 1.48;
+    princessGroup.add(crownMesh);
+
+    const princessHeartPips = [];
+    for (let i = 0; i < PRINCESS_MAX_HEARTS; i++) {
+      const pip = new THREE.Mesh(
+        new THREE.SphereGeometry(0.045, 8, 8),
+        new THREE.MeshBasicMaterial({ color: '#fb7185' })
+      );
+      pip.position.set((i - 2) * 0.13, 1.72, 0);
+      princessGroup.add(pip);
+      princessHeartPips.push(pip);
+    }
+
+    function updatePrincessHeartsVisual() {
+      for (let i = 0; i < PRINCESS_MAX_HEARTS; i++) {
+        princessHeartPips[i].visible = i < princessHearts;
+      }
+      refreshEscortHud();
+    }
+
+    function damagePrincessHeart(reason) {
+      if (princessInvuln > 0 || princessHearts <= 0 || princessRescued || princessLost) return;
+      princessHearts = Math.max(0, princessHearts - 1);
+      princessInvuln = 1.3;
+      triggerRedFlash();
+      updatePrincessHeartsVisual();
+
+      if (princessHearts === 0) {
+        princessLost = true;
+        showGameOver(
+          true,
+          'Princess Lost!',
+          'The princess lost all 5 of her hearts! Pull either VR trigger or click below to try again.'
+        );
+        setStatus('GAME OVER — The princess lost all 5 hearts!');
+      } else {
+        setStatus(`${reason} (${princessHearts}/${PRINCESS_MAX_HEARTS} princess hearts left)`);
+      }
+    }
+
+    // =========================================================================
+    // ARCHED BOUNDARY GATE ON OUTER BOUNDARY WALL (END OF PATH)
+    // =========================================================================
+    const gateZ = CONFIG.towerZ + boundaryRadius;
+    const gateX = CONFIG.towerX;
+    const gateGroup = new THREE.Group();
+    gateGroup.position.set(gateX, 0, gateZ);
+    scene.add(gateGroup);
+
+    const archMat = new THREE.MeshStandardMaterial({
+      color: '#eab308',
+      emissive: '#ca8a04',
+      emissiveIntensity: 0.65,
+      roughness: 0.3,
+      metalness: 0.75
+    });
+
+    for (const side of [-1, 1]) {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.65, 4.2, 0.95), archMat);
+      pillar.position.set(side * 2.2, 2.1, 0);
+      pillar.castShadow = true;
+      gateGroup.add(pillar);
+    }
+
+    const archSpan = new THREE.Mesh(
+      new THREE.TorusGeometry(2.2, 0.32, 12, 28, Math.PI),
+      archMat
+    );
+    archSpan.position.set(0, 4.2, 0);
+    gateGroup.add(archSpan);
+
+    // =========================================================================
+    // FULL RESET & WIN/LOSS HANDLERS
+    // =========================================================================
+    function resetFullRun() {
+      princessHearts = PRINCESS_MAX_HEARTS;
+      princessInvuln = 0;
+      princessFollowing = false;
+      princessRescued = false;
+      princessLost = false;
+      victorySign.visible = false;
+      victoryModal.style.display = 'none';
+
+      princessGroup.position.set(CONFIG.towerX + 3.6, topFloorY, CONFIG.towerZ - 2.6);
+      updatePrincessHeartsVisual();
+
+      if (towerSystems) {
+        towerSystems.resetGame();
+      }
+      setStatus('Climb to the top floor to rescue the princess and escort her to the arched gate!');
+    }
+
+    document.getElementById('resetBtn').addEventListener('click', resetFullRun);
+    tryAgainBtn.addEventListener('click', resetFullRun);
+    playAgainBtn.addEventListener('click', resetFullRun);
+
+    for (let i = 0; i < 2; i++) {
+      renderer.xr.getController(i).addEventListener('selectstart', () => {
+        if (princessRescued || princessLost) {
+          resetFullRun();
+        }
+      });
+    }
+
+    function getGroundAt(x, z) {
+      const dx = x - CONFIG.towerX;
+      const dz = z - CONFIG.towerZ;
+      const dist = Math.hypot(dx, dz);
+      if (dist <= CONFIG.hillTopRadius) return CONFIG.hillTopY;
+      if (dist >= CONFIG.hillBaseRadius) return 0;
+      const t = (dist - CONFIG.hillTopRadius) / (CONFIG.hillBaseRadius - CONFIG.hillTopRadius);
+      return CONFIG.hillTopY * (0.5 * (1 + Math.cos(Math.PI * t)));
+    }
+
+    const wanderCenter = new THREE.Vector3(CONFIG.towerX + 3.6, topFloorY, CONFIG.towerZ - 2.6);
+    let wanderAngle = 0;
+    let lastNoPrincessHint = -10;
+
+    function updatePrincessAndGate(dt, elapsed) {
+      candleFlame.scale.setScalar(0.92 + Math.sin(elapsed * 19) * 0.12);
+      candleLight.intensity = 7.0 + Math.sin(elapsed * 23) * 1.4;
+
+      if (princessInvuln > 0) princessInvuln = Math.max(0, princessInvuln - dt);
+
+      const seatedY = seatedMode ? 0.55 : 0;
+      const px = playerRig.position.x;
+      const py = playerRig.position.y - seatedY;
+      const pz = playerRig.position.z;
+
+      if (!princessFollowing && !princessRescued && !princessLost) {
+        wanderAngle += dt * 0.65;
+        const wx = wanderCenter.x + Math.cos(wanderAngle) * 1.8;
+        const wz = wanderCenter.z + Math.sin(wanderAngle) * 1.8;
+        princessGroup.position.x = wx;
+        princessGroup.position.z = wz;
+        princessGroup.position.y = topFloorY;
+        princessGroup.rotation.y = Math.atan2(-Math.sin(wanderAngle), Math.cos(wanderAngle));
+
+        const distToPrincess = Math.hypot(px - wx, pz - wz);
+        const sameFloor = Math.abs(py - topFloorY) < 1.3;
+        if (sameFloor && distToPrincess < 1.85) {
+          princessFollowing = true;
+          refreshEscortHud();
+          setStatus('The princess is following you! Protect her and reach the arched gate.');
+        }
+      } else if (princessFollowing && !princessRescued && !princessLost) {
+        const targetX = px - Math.sin(playerRig.rotation.y) * 1.15;
+        const targetZ = pz - Math.cos(playerRig.rotation.y) * 1.15;
+        const dx = targetX - princessGroup.position.x;
+        const dz = targetZ - princessGroup.position.z;
+        const dist = Math.hypot(dx, dz);
+
+        if (dist > 0.35) {
+          const step = Math.min(dist, 3.3 * dt);
+          princessGroup.position.x += (dx / dist) * step;
+          princessGroup.position.z += (dz / dist) * step;
+          princessGroup.rotation.y = Math.atan2(dx, dz);
+        }
+
+        const distFromTower = Math.hypot(
+          princessGroup.position.x - CONFIG.towerX,
+          princessGroup.position.z - CONFIG.towerZ
+        );
+        const liftState = towerSystems ? towerSystems.getLiftState() : { riding: false, liftY: py };
+        const targetY = liftState.riding && distFromTower <= CONFIG.liftShaftRadius + 0.35
+          ? liftState.liftY - seatedY
+          : (distFromTower > CONFIG.balconyOuterRadius + 0.25
+              ? getGroundAt(princessGroup.position.x, princessGroup.position.z)
+              : py);
+
+        princessGroup.position.y = THREE.MathUtils.lerp(
+          princessGroup.position.y,
+          targetY,
+          Math.min(1, dt * 10)
+        );
+
+        // Check if any active blob from 2.js bumps near the princess
+        if (towerSystems && typeof towerSystems.getActiveBlobs === 'function') {
+          const blobs = towerSystems.getActiveBlobs();
+          for (const b of blobs) {
+            if (Math.abs(princessGroup.position.y - b.y) < 1.1) {
+              const dBlob = Math.hypot(princessGroup.position.x - b.x, princessGroup.position.z - b.z);
+              if (dBlob < 0.72) {
+                damagePrincessHeart('A blob hit the princess');
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      // Check arched gate win condition on the boundary wall
+      const distToGate = Math.hypot(px - gateX, pz - gateZ);
+      if (!princessRescued && !princessLost && distToGate < 2.6 && Math.abs(py) < 1.5) {
+        if (princessFollowing) {
+          princessRescued = true;
+          refreshEscortHud();
+          victorySign.visible = true;
+          victoryDetail.textContent = `You rescued the princess with ${princessHearts}/${PRINCESS_MAX_HEARTS} of her hearts remaining!`;
+          victoryModal.style.display = 'flex';
+          setStatus('You rescued the princess!');
+        } else if (elapsed - lastNoPrincessHint > 3.5) {
+          lastNoPrincessHint = elapsed;
+          setStatus('The arched gate awaits—climb to the top tower and bring the princess back!');
+        }
+      }
+    }
+
+    // Desktop WASD movement + orbit camera support
+    const keysDown = new Set();
+    window.addEventListener('keydown', (e) => {
+      keysDown.add(e.code);
+      if (e.code === 'KeyR') resetFullRun();
+    });
+    window.addEventListener('keyup', (e) => keysDown.delete(e.code));
+
+    refreshEscortHud();
+    const clock = new THREE.Clock();
+    const fwd = new THREE.Vector3();
+    const right = new THREE.Vector3();
+
+    function render() {
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      towerSystems.update(dt, elapsed);
+      updatePrincessAndGate(dt, elapsed);
+
+      if (world.renderer.xr.isPresenting) {
+        if (!towerSystems.isGameOver() && !princessRescued && !princessLost) {
+          const baseMoveSpeed = 3.6;
+          world.moveSpeed = baseMoveSpeed * towerSystems.getSpeedMultiplier();
+          world.updateThumbstickLocomotion(dt);
+          towerSystems.snapHillElevationIfOutsideTower();
+          towerSystems.enforceLiftDividerCollision();
+          towerSystems.enforceLiftShaftDoorGate();
+        }
+      } else if (!towerSystems.isGameOver() && !princessRescued && !princessLost) {
+        camera.getWorldDirection(fwd);
+        fwd.y = 0;
+        if (fwd.lengthSq() > 1e-6) fwd.normalize();
+        right.crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+
+        let moveF = 0;
+        let moveR = 0;
+        if (keysDown.has('KeyW') || keysDown.has('ArrowUp')) moveF += 1;
+        if (keysDown.has('KeyS') || keysDown.has('ArrowDown')) moveF -= 1;
+        if (keysDown.has('KeyD') || keysDown.has('ArrowRight')) moveR += 1;
+        if (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) moveR -= 1;
+
+        if (moveF !== 0 || moveR !== 0) {
+          playerRig.position.addScaledVector(fwd, moveF * 5.0 * dt);
+          playerRig.position.addScaledVector(right, moveR * 5.0 * dt);
+          towerSystems.snapHillElevationIfOutsideTower();
+          towerSystems.enforceLiftDividerCollision();
+          towerSystems.enforceLiftShaftDoorGate();
+        }
+        world.controls.update();
+      }
+
+      world.renderer.render(world.scene, world.camera);
+    }
+
+    world.renderer.setAnimationLoop(render);
+  </script>
+</body>
+</html>
