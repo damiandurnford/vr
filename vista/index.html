@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Vista VR — v0.08</title>
+  <title>Vista VR — v0.09</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     html, body {
@@ -88,6 +88,31 @@
     #vr-btn:hover { transform: scale(1.04); }
     #vr-btn:disabled { background: #334155; box-shadow: none; cursor: default; opacity: 0.8; }
 
+    .overlay-btns {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      pointer-events: auto;
+    }
+    #seated-btn {
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.82);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    #seated-btn.active {
+      background: rgba(14, 116, 144, 0.88);
+      border-color: #38bdf8;
+      color: #fff;
+    }
+
     #controls-hint {
       font-size: 11px;
       color: rgba(255, 255, 255, 0.75);
@@ -108,10 +133,13 @@
 </head>
 <body>
   <div id="center-overlay">
-    <div id="title-pill">VISTA <span style="opacity:0.65">v0.08</span> • <span id="time-label">Day</span></div>
+    <div id="title-pill">VISTA <span style="opacity:0.65">v0.09</span> • <span id="time-label">Day</span></div>
     <div id="asset-status"></div>
-    <button id="vr-btn">Checking WebXR...</button>
-    <div id="controls-hint">Desktop: Click to look • WASD move • Q/E 15° turn • Space jump</div>
+    <div class="overlay-btns">
+      <button id="vr-btn">Checking WebXR...</button>
+      <button id="seated-btn">Standing (C)</button>
+    </div>
+    <div id="controls-hint">Desktop: Click to look • WASD move • Q/E 15° turn • Space jump/swim • C seated</div>
   </div>
 
   <div id="hud-2d">
@@ -132,9 +160,12 @@
     const SEA_LEVEL = 0;               // Sea level at the bottom of the cliffs / beach edge
     const CLIFF_HEIGHT_BASE = 16;      // Island plateau elevation above sea
     const PLAYER_RADIUS = 0.45;        // Collision radius for player
-    const EYE_HEIGHT = 1.65;           // Desktop camera eye height
+    const EYE_HEIGHT = 1.65;           // Desktop standing camera eye height
+    const SEATED_EYE_HEIGHT = 1.08;    // Desktop seated camera eye height
+    const SEATED_VR_OFFSET = 0.55;     // VR seated rig height boost
     const PLAYER_HEIGHT = 1.75;        // Reference player height (~1.75m)
     const MOVE_SPEED = 9.0;            // Walking speed (m/s)
+    const UNDERWATER_SPEED_MULT = 0.48;// Slower movement underwater
     const SNAP_TURN_RAD = THREE.MathUtils.degToRad(15); // Locked 15° snap turn
     const JUMP_VELOCITY = 7.6;         // Jump impulse (m/s)
     const GRAVITY = 18.0;              // Gravity (m/s^2)
@@ -213,15 +244,46 @@
       beachOutline.push({ x: Math.cos(theta) * rBeach, z: Math.sin(theta) * rBeach });
     }
 
+    const VOLCANO = { x: -175, z: -155, radius: 95, height: 68, craterR: 22 };
+    const LAKES = [
+      { x: 125, z: 110, r: 44, depth: 19.5 },
+      { x: -135, z: 145, r: 38, depth: 19.0 },
+      { x: 145, z: -140, r: 34, depth: 18.8 }
+    ];
+
     function getCountrysideHeight(x, z) {
       const dist = Math.hypot(x, z);
-      const spawnFlatten = THREE.MathUtils.smoothstep(dist, 14, 38);
+      const spawnFlatten = THREE.MathUtils.smoothstep(dist, 20, 46);
 
       const h1 = Math.sin(x * 0.016) * Math.cos(z * 0.014) * 11.0;
       const h2 = Math.sin(x * 0.038 + 1.3) * Math.sin(z * 0.035 + 0.7) * 4.8;
       const h3 = Math.cos((x + z) * 0.075) * 1.6;
 
-      return CLIFF_HEIGHT_BASE + (h1 + h2 + h3) * spawnFlatten;
+      let h = CLIFF_HEIGHT_BASE + (h1 + h2 + h3) * spawnFlatten;
+
+      // Volcano cone + sunken caldera crater
+      const vDist = Math.hypot(x - VOLCANO.x, z - VOLCANO.z);
+      if (vDist < VOLCANO.radius) {
+        const vt = 1 - THREE.MathUtils.smoothstep(vDist, VOLCANO.craterR * 0.7, VOLCANO.radius);
+        const ridgeNoise = Math.sin(Math.atan2(z - VOLCANO.z, x - VOLCANO.x) * 7) * 2.2 * vt;
+        h += vt * VOLCANO.height + ridgeNoise;
+        if (vDist < VOLCANO.craterR) {
+          const ct = 1 - THREE.MathUtils.smoothstep(vDist, 0, VOLCANO.craterR);
+          h -= 20.0 * ct;
+        }
+      }
+
+      // Inland lake basins dipping below sea level
+      for (let i = 0; i < LAKES.length; i++) {
+        const lake = LAKES[i];
+        const ld = Math.hypot(x - lake.x, z - lake.z);
+        if (ld < lake.r) {
+          const lt = 1 - THREE.MathUtils.smoothstep(ld, 0, lake.r);
+          h -= lake.depth * lt;
+        }
+      }
+
+      return h;
     }
 
     function getTerrainHeight(x, z) {
@@ -242,8 +304,8 @@
         const t = THREE.MathUtils.smoothstep(dist, beachFootR, waterEdgeR);
         return THREE.MathUtils.lerp(2.6, SEA_LEVEL - 0.15, t);
       } else {
-        const t = THREE.MathUtils.clamp((dist - waterEdgeR) / 22, 0, 1);
-        return THREE.MathUtils.lerp(SEA_LEVEL - 0.15, -4.5, t);
+        const t = THREE.MathUtils.clamp((dist - waterEdgeR) / 28, 0, 1);
+        return THREE.MathUtils.lerp(SEA_LEVEL - 0.15, -6.5, t);
       }
     }
 
@@ -359,6 +421,9 @@
       const cSand = new THREE.Color(0xe6cf9a);
       const cWetSand = new THREE.Color(0xc2a972);
       const cSeabed = new THREE.Color(0x2a4552);
+      const cVolcanoBasalt = new THREE.Color(0x383432);
+      const cVolcanoAsh = new THREE.Color(0x5c534c);
+      const cVolcanoCrater = new THREE.Color(0x7a2e1d);
 
       const h0 = getTerrainHeight(0, 0);
       positions.push(0, h0, 0);
@@ -378,6 +443,7 @@
           const cliffR = getIslandRadius(theta);
           const beachFootR = cliffR + 6;
           const waterEdgeR = cliffR + 28;
+          const vDist = Math.hypot(x - VOLCANO.x, z - VOLCANO.z);
           const col = new THREE.Color();
 
           if (radius > waterEdgeR + 4) {
@@ -388,6 +454,16 @@
           } else if (radius > cliffR - 7) {
             const cliffT = THREE.MathUtils.clamp((y - 2.6) / 16, 0, 1);
             col.copy(cCliffRock).lerp(cCliffTop, cliffT);
+          } else if (vDist < VOLCANO.radius * 0.88 && y > 26) {
+            const vt = THREE.MathUtils.clamp((y - 26) / 48, 0, 1);
+            col.copy(cVolcanoAsh).lerp(cVolcanoBasalt, vt);
+            if (vDist < VOLCANO.craterR * 1.15) {
+              const ct = 1 - THREE.MathUtils.smoothstep(vDist, 0, VOLCANO.craterR * 1.15);
+              col.lerp(cVolcanoCrater, ct * 0.75);
+            }
+          } else if (y < 2.2) {
+            if (y < SEA_LEVEL - 0.5) col.copy(cSeabed);
+            else col.copy(cSand).lerp(cWetSand, THREE.MathUtils.clamp((2.2 - y) / 2.7, 0, 1));
           } else {
             const t = THREE.MathUtils.clamp((y - 6) / 24, 0, 1);
             col.copy(cLowGrass).lerp(cMidGrass, THREE.MathUtils.clamp(t * 1.4, 0, 1));
@@ -494,9 +570,11 @@
         const r = 2.2 + Math.sqrt(gRand()) * (maxR - 2.2);
         const x = Math.cos(theta) * r;
         const z = Math.sin(theta) * r;
-        if (Math.hypot(x - 13.5, z + 11.5) < 6.5) continue;
+        if (Math.hypot(x - 8.5, z + 7.5) < 6.5) continue;
+        if (Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < VOLCANO.radius * 0.85) continue;
 
         const y = getTerrainHeight(x, z);
+        if (y < 2.2 || y > 38) continue;
         dummy.position.set(x, y - 0.03, z);
         dummy.rotation.set(0, gRand() * Math.PI * 2, 0);
         dummy.scale.set(0.7 + gRand() * 0.65, 0.7 + gRand() * 0.75, 0.7 + gRand() * 0.65);
@@ -511,7 +589,7 @@
     buildGrassTufts();
 
     // =========================================================================
-    // ROLLING OCEAN WAVES & MOONLIT GLISTEN + BEACH SURF FOAM
+    // ROLLING OCEAN WAVES (DOUBLE-SIDED FOR UNDERWATER VIEW)
     // =========================================================================
     const oceanGeo = new THREE.PlaneGeometry(2400, 2400, 130, 130);
     oceanGeo.rotateX(-Math.PI / 2);
@@ -521,27 +599,14 @@
       color: 0x0b3b5c,
       roughness: 0.14,
       metalness: 0.35,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.86,
       flatShading: false
     });
     const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
     oceanMesh.position.y = SEA_LEVEL;
     scene.add(oceanMesh);
-
-    const surfPoints = [];
-    for (let i = 0; i <= 180; i++) {
-      const theta = ((i % 180) / 180) * Math.PI * 2;
-      const r = getIslandRadius(theta) + 27.5;
-      surfPoints.push(new THREE.Vector3(Math.cos(theta) * r, SEA_LEVEL + 0.12, Math.sin(theta) * r));
-    }
-    const surfCurve = new THREE.CatmullRomCurve3(surfPoints, true);
-    const surfGeo = new THREE.TubeGeometry(surfCurve, 220, 1.8, 6, true);
-    const surfMat = new THREE.MeshBasicMaterial({
-      color: 0xe0f2fe,
-      transparent: true,
-      opacity: 0.52
-    });
-    const surfMesh = new THREE.Mesh(surfGeo, surfMat);
-    scene.add(surfMesh);
 
     function updateOcean(timeSec, dayFactor) {
       const pos = oceanGeo.attributes.position;
@@ -557,8 +622,207 @@
       oceanGeo.computeVertexNormals();
 
       oceanMat.color.setHex(0x051829).lerp(new THREE.Color(0x0f5c82), dayFactor);
-      surfMesh.position.y = SEA_LEVEL + 0.08 + Math.sin(timeSec * 1.8) * 0.25;
-      surfMat.opacity = THREE.MathUtils.lerp(0.25, 0.58, 0.5 + 0.5 * Math.sin(timeSec * 1.8));
+    }
+
+    // =========================================================================
+    // VOLCANO LAVA POOL, LIGHT & RISING PLUME PARTICLES
+    // =========================================================================
+    const lavaGeo = new THREE.CircleGeometry(VOLCANO.craterR * 0.72, 24);
+    lavaGeo.rotateX(-Math.PI / 2);
+    const lavaMat = new THREE.MeshBasicMaterial({ color: 0xff4d0a });
+    const lavaPool = new THREE.Mesh(lavaGeo, lavaMat);
+    lavaPool.position.set(VOLCANO.x, getTerrainHeight(VOLCANO.x, VOLCANO.z) + 2.2, VOLCANO.z);
+    scene.add(lavaPool);
+
+    const volcanoLight = new THREE.PointLight(0xff4500, 12.0, 120, 1.5);
+    volcanoLight.position.set(VOLCANO.x, lavaPool.position.y + 6.0, VOLCANO.z);
+    scene.add(volcanoLight);
+
+    const PLUME_COUNT = 75;
+    const plumePositions = new Float32Array(PLUME_COUNT * 3);
+    const plumeData = [];
+    for (let i = 0; i < PLUME_COUNT; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const rad = Math.random() * 8.0;
+      const life = Math.random();
+      plumeData.push({ ang, rad, speed: 0.28 + Math.random() * 0.35, life });
+      plumePositions[i * 3] = VOLCANO.x + Math.cos(ang) * rad;
+      plumePositions[i * 3 + 1] = lavaPool.position.y + life * 45;
+      plumePositions[i * 3 + 2] = VOLCANO.z + Math.sin(ang) * rad;
+    }
+    const plumeGeo = new THREE.BufferGeometry();
+    plumeGeo.setAttribute('position', new THREE.BufferAttribute(plumePositions, 3));
+    const plumeMat = new THREE.PointsMaterial({
+      color: 0xff7733,
+      size: 1.6,
+      transparent: true,
+      opacity: 0.65,
+      depthWrite: false
+    });
+    scene.add(new THREE.Points(plumeGeo, plumeMat));
+
+    function updateVolcanoPlume(dt, elapsedSec) {
+      const pos = plumeGeo.attributes.position;
+      for (let i = 0; i < PLUME_COUNT; i++) {
+        const p = plumeData[i];
+        p.life += dt * p.speed;
+        if (p.life >= 1.0) {
+          p.life = 0;
+          p.ang = Math.random() * Math.PI * 2;
+          p.rad = Math.random() * 7.0;
+        }
+        const spread = p.rad + p.life * 16.0;
+        const a = p.ang + p.life * 1.4;
+        pos.setXYZ(
+          i,
+          VOLCANO.x + Math.cos(a) * spread,
+          lavaPool.position.y + 1.0 + p.life * 48.0,
+          VOLCANO.z + Math.sin(a) * spread
+        );
+      }
+      pos.needsUpdate = true;
+      volcanoLight.intensity = 10.0 + Math.sin(elapsedSec * 7.3) * 2.5 + Math.cos(elapsedSec * 13.1) * 1.5;
+    }
+
+    // =========================================================================
+    // UNDERWATER LIFE: SWIMMING FISH, RISING BUBBLES, SEABED ROCKS & CORAL
+    // =========================================================================
+    const fishList = [];
+    const BUBBLE_COUNT = 120;
+    const bubblePositions = new Float32Array(BUBBLE_COUNT * 3);
+    const bubbleData = [];
+    let bubbleGeo = null;
+
+    function buildUnderwaterWorld() {
+      let us = 55109;
+      const uRand = () => {
+        us = (us * 1664525 + 1013904223) >>> 0;
+        return us / 4294967296;
+      };
+
+      const seabedRockMat = new THREE.MeshStandardMaterial({ color: 0x3b4d59, roughness: 0.9, flatShading: true });
+      const coralMats = [
+        new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.75, flatShading: true }),
+        new THREE.MeshStandardMaterial({ color: 0xfb923c, roughness: 0.75, flatShading: true }),
+        new THREE.MeshStandardMaterial({ color: 0xa78bfa, roughness: 0.75, flatShading: true })
+      ];
+
+      for (let i = 0; i < 90; i++) {
+        const theta = uRand() * Math.PI * 2;
+        const waterEdgeR = getIslandRadius(theta) + 28;
+        const r = waterEdgeR + 6 + uRand() * (WORLD_RADIUS - waterEdgeR - 14);
+        const x = Math.cos(theta) * r;
+        const z = Math.sin(theta) * r;
+        const y = getTerrainHeight(x, z);
+        const scale = 0.55 + uRand() * 1.15;
+        const isCoral = uRand() > 0.55;
+        const mesh = new THREE.Mesh(
+          isCoral ? new THREE.IcosahedronGeometry(scale * 0.65, 0) : new THREE.DodecahedronGeometry(scale, 0),
+          isCoral ? coralMats[Math.floor(uRand() * coralMats.length)] : seabedRockMat
+        );
+        mesh.position.set(x, y + scale * 0.3, z);
+        mesh.rotation.set(uRand() * 0.5, uRand() * Math.PI * 2, uRand() * 0.5);
+        scene.add(mesh);
+      }
+
+      // 30 Swimming Fish (ocean + lakes)
+      const fishColors = [0x38bdf8, 0xfbbf24, 0xfb7185, 0x34d399];
+      for (let i = 0; i < 30; i++) {
+        let cx, cz, orbitR;
+        if (i < 9) {
+          const lake = LAKES[i % LAKES.length];
+          cx = lake.x;
+          cz = lake.z;
+          orbitR = 6 + uRand() * (lake.r * 0.42);
+        } else {
+          const theta = uRand() * Math.PI * 2;
+          const r = getIslandRadius(theta) + 38 + uRand() * 45;
+          cx = Math.cos(theta) * r;
+          cz = Math.sin(theta) * r;
+          orbitR = 8 + uRand() * 14;
+        }
+        const fishGroup = new THREE.Group();
+        const fMat = new THREE.MeshStandardMaterial({ color: fishColors[i % fishColors.length], roughness: 0.45, flatShading: true });
+        const body = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.52, 6), fMat);
+        body.rotation.x = Math.PI / 2;
+        const tail = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.22, 4), fMat);
+        tail.rotation.x = -Math.PI / 2;
+        tail.position.z = -0.32;
+        fishGroup.add(body, tail);
+        scene.add(fishGroup);
+
+        fishList.push({
+          mesh: fishGroup,
+          cx,
+          cz,
+          orbitR,
+          depth: SEA_LEVEL - (1.2 + uRand() * 2.2),
+          angle: uRand() * Math.PI * 2,
+          speed: (0.35 + uRand() * 0.45) * (uRand() > 0.5 ? 1 : -1),
+          phase: uRand() * Math.PI * 2
+        });
+      }
+
+      // 120 Rising Underwater Bubbles
+      for (let i = 0; i < BUBBLE_COUNT; i++) {
+        let bx, bz;
+        if (i < 30) {
+          const lake = LAKES[i % LAKES.length];
+          const a = uRand() * Math.PI * 2;
+          const lr = uRand() * lake.r * 0.5;
+          bx = lake.x + Math.cos(a) * lr;
+          bz = lake.z + Math.sin(a) * lr;
+        } else {
+          const a = uRand() * Math.PI * 2;
+          const r = getIslandRadius(a) + 30 + uRand() * 75;
+          bx = Math.cos(a) * r;
+          bz = Math.sin(a) * r;
+        }
+        const floorY = getTerrainHeight(bx, bz);
+        const life = uRand();
+        bubbleData.push({ bx, bz, floorY, speed: 0.4 + uRand() * 0.5, life, phase: uRand() * Math.PI * 2 });
+        bubblePositions[i * 3] = bx;
+        bubblePositions[i * 3 + 1] = THREE.MathUtils.lerp(floorY, SEA_LEVEL - 0.1, life);
+        bubblePositions[i * 3 + 2] = bz;
+      }
+      bubbleGeo = new THREE.BufferGeometry();
+      bubbleGeo.setAttribute('position', new THREE.BufferAttribute(bubblePositions, 3));
+      const bubbleMat = new THREE.PointsMaterial({
+        color: 0xe0f7ff,
+        size: 0.14,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false
+      });
+      scene.add(new THREE.Points(bubbleGeo, bubbleMat));
+    }
+    buildUnderwaterWorld();
+
+    function updateUnderwater(dt, elapsedSec) {
+      for (let i = 0; i < fishList.length; i++) {
+        const f = fishList[i];
+        f.angle += f.speed * dt;
+        const x = f.cx + Math.cos(f.angle) * f.orbitR;
+        const z = f.cz + Math.sin(f.angle) * f.orbitR;
+        const y = f.depth + Math.sin(elapsedSec * 2.0 + f.phase) * 0.28;
+        f.mesh.position.set(x, y, z);
+        f.mesh.rotation.y = -f.angle + (f.speed > 0 ? 0 : Math.PI);
+      }
+
+      const pos = bubbleGeo.attributes.position;
+      for (let i = 0; i < BUBBLE_COUNT; i++) {
+        const b = bubbleData[i];
+        b.life += dt * b.speed * 0.35;
+        if (b.life >= 1.0) b.life = 0;
+        const y = THREE.MathUtils.lerp(b.floorY + 0.15, SEA_LEVEL - 0.08, b.life);
+        pos.setXYZ(
+          i,
+          b.bx + Math.sin(elapsedSec * 2.5 + b.phase) * 0.18,
+          y,
+          b.bz + Math.cos(elapsedSec * 2.1 + b.phase) * 0.18
+        );
+      }
+      pos.needsUpdate = true;
     }
 
     // =========================================================================
@@ -636,6 +900,10 @@
           const r = minDistFromCenter + Math.sqrt(rand()) * (cliffR - minDistFromCenter);
           const x = Math.cos(theta) * r;
           const z = Math.sin(theta) * r;
+
+          if (Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < VOLCANO.radius * 0.85) continue;
+          const h = getTerrainHeight(x, z);
+          if (h < 2.2 || h > 38) continue;
 
           let blocked = false;
           for (let i = 0; i < colliders.length; i++) {
@@ -734,8 +1002,8 @@
     const campfirePos = { x: 0, z: 0 };
     const campfireGroundY = getTerrainHeight(campfirePos.x, campfirePos.z);
 
-    const fireLight = new THREE.PointLight(0xff7b29, 2.2, 28, 2.0);
-    fireLight.position.set(campfirePos.x, campfireGroundY + 1.25, campfirePos.z);
+    const fireLight = new THREE.PointLight(0xff7b29, 3.0, 40, 1.5);
+    fireLight.position.set(campfirePos.x, campfireGroundY - 2.8, campfirePos.z);
     scene.add(fireLight);
 
     // Floating campfire embers rising into the night sky
@@ -811,18 +1079,7 @@
           const maxHoriz = Math.max(size.x, size.z, 0.001);
           const scale = 1.8 / maxHoriz;
 
-          // Only make the flames glow, keeping logs and stones natural
-          fireRoot.traverse((child) => {
-            if (child.isMesh && child.material) {
-              const mats = Array.isArray(child.material) ? child.material : [child.material];
-              for (const m of mats) {
-                if (m.name && m.name.toLowerCase().includes('fire_mat')) {
-                  m.emissive = new THREE.Color(0xff6b1a);
-                  m.emissiveIntensity = 0.45;
-                }
-              }
-            }
-          });
+          // Keep campfire.glb natural QuickLook colors without emissive override
 
           const fireWrapper = new THREE.Group();
           fireRoot.scale.setScalar(scale);
@@ -853,8 +1110,8 @@
       'campfire.glb'
     );
 
-    // 3. Cottage nearby the campfire — 3x bigger than v0.03 (~10.5m tall)
-    const cottagePos = { x: 13.5, z: -11.5 };
+    // 3. Cottage closer to the campfire on flat ground — front step flush
+    const cottagePos = { x: 8.5, z: -7.5 };
     gltfLoader.load(
       './cottage.glb',
       (gltf) => {
@@ -873,7 +1130,7 @@
 
           const wrapper = new THREE.Group();
           cottage.scale.setScalar(scale);
-          cottage.position.set(-center.x * scale, -box.min.y * scale - 0.12, -center.z * scale);
+          cottage.position.set(-center.x * scale, -box.min.y * scale - 0.16, -center.z * scale);
           wrapper.add(cottage);
 
           const groundY = getTerrainHeight(cottagePos.x, cottagePos.z);
@@ -983,7 +1240,7 @@
         + Math.sin(elapsedSec * 14.3) * 0.12
         + Math.sin(elapsedSec * 23.7) * 0.08
         + Math.cos(elapsedSec * 37.1) * 0.05;
-      const fireBase = THREE.MathUtils.lerp(4.2, 0.7, dayFactor);
+      const fireBase = THREE.MathUtils.lerp(16.0, 2.5, dayFactor);
       fireLight.intensity = fireBase * flicker;
       fireLight.position.x = campfirePos.x + Math.sin(elapsedSec * 19.0) * 0.04;
       fireLight.position.z = campfirePos.z + Math.cos(elapsedSec * 17.0) * 0.04;
@@ -1267,6 +1524,25 @@
         minimapCtx.fillRect(mx - 1.5, my - 1.5, 3, 3);
       }
 
+      // Lakes on minimap
+      minimapCtx.fillStyle = 'rgba(14, 116, 144, 0.85)';
+      for (let i = 0; i < LAKES.length; i++) {
+        const lake = LAKES[i];
+        minimapCtx.beginPath();
+        minimapCtx.arc(128 + lake.x * scale, 128 + lake.z * scale, Math.max(4, lake.r * scale * 0.72), 0, Math.PI * 2);
+        minimapCtx.fill();
+      }
+
+      // Volcano on minimap
+      minimapCtx.fillStyle = '#57534e';
+      minimapCtx.beginPath();
+      minimapCtx.arc(128 + VOLCANO.x * scale, 128 + VOLCANO.z * scale, VOLCANO.radius * scale * 0.75, 0, Math.PI * 2);
+      minimapCtx.fill();
+      minimapCtx.fillStyle = '#ff4d0a';
+      minimapCtx.beginPath();
+      minimapCtx.arc(128 + VOLCANO.x * scale, 128 + VOLCANO.z * scale, 4.5, 0, Math.PI * 2);
+      minimapCtx.fill();
+
       minimapCtx.fillStyle = '#fb923c';
       minimapCtx.beginPath();
       minimapCtx.arc(128 + campfirePos.x * scale, 128 + campfirePos.z * scale, 4, 0, Math.PI * 2);
@@ -1403,17 +1679,30 @@
     }
 
     // =========================================================================
-    // INPUT & PLAYER PHYSICS (Walk down cliffs onto sandy beach)
+    // INPUT, SEATED MODE & PLAYER PHYSICS (CLIFFS, LAKES, UNDERWATER SWIMMING)
     // =========================================================================
     let verticalVel = 0;
     let isGrounded = true;
     let jumpFlash = 0;
+    let isSeated = false;
+    let isUnderwater = false;
+
+    const seatedBtn = document.getElementById('seated-btn');
+    function setSeatedMode(val) {
+      isSeated = val;
+      if (seatedBtn) {
+        seatedBtn.textContent = isSeated ? 'Seated (C)' : 'Standing (C)';
+        seatedBtn.classList.toggle('active', isSeated);
+      }
+    }
+    seatedBtn?.addEventListener('click', () => setSeatedMode(!isSeated));
 
     playerRig.position.set(0, getTerrainHeight(0, 6.0), 6.0);
 
     const keys = {};
     window.addEventListener('keydown', (e) => {
       keys[e.code] = true;
+      if (e.code === 'KeyC' && !e.repeat) setSeatedMode(!isSeated);
       if (!renderer.xr.isPresenting) {
         if (e.code === 'KeyQ') playerRig.rotation.y += SNAP_TURN_RAD;
         if (e.code === 'KeyE') playerRig.rotation.y -= SNAP_TURN_RAD;
@@ -1436,11 +1725,13 @@
     let snapTurnReady = true;
     let snapCooldown = 0;
     let prevAButtonPressed = false;
+    let prevXButtonPressed = false;
 
     function readInputs(dt) {
       let moveX = 0;
       let moveY = 0;
       let jumpTriggered = false;
+      let swimUpHeld = false;
 
       if (renderer.xr.isPresenting) {
         const session = renderer.xr.getSession();
@@ -1462,6 +1753,12 @@
               const axY = gp.axes.length >= 4 ? gp.axes[3] : (gp.axes[1] ?? 0);
               if (Math.abs(axX) > 0.1) moveX = axX;
               if (Math.abs(axY) > 0.1) moveY = axY;
+
+              const xPressed = !!(btn1 && (btn1.pressed || btn1.value > 0.5));
+              if (xPressed && !prevXButtonPressed) {
+                setSeatedMode(!isSeated);
+              }
+              prevXButtonPressed = xPressed;
             }
 
             if (source.handedness === 'right') {
@@ -1481,6 +1778,7 @@
               }
 
               const aPressed = !!(btn1 && (btn1.pressed || btn1.value > 0.5));
+              if (aPressed) swimUpHeld = true;
               if (aPressed && !prevAButtonPressed) {
                 jumpTriggered = true;
               }
@@ -1493,26 +1791,36 @@
         if (keys['KeyS'] || keys['ArrowDown']) moveY += 1;
         if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
         if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
-        if (keys['Space']) jumpTriggered = true;
+        if (keys['Space']) {
+          jumpTriggered = true;
+          swimUpHeld = true;
+        }
       }
 
-      return { moveX, moveY, jumpTriggered };
+      return { moveX, moveY, jumpTriggered, swimUpHeld };
     }
 
     const forwardVec = new THREE.Vector3();
     const rightVec = new THREE.Vector3();
     const upAxis = new THREE.Vector3(0, 1, 0);
+    const headPosVec = new THREE.Vector3();
+    const uwDeepColor = new THREE.Color(0x031824);
+    const uwDayColor = new THREE.Color(0x0a4f6e);
+    const uwFogColor = new THREE.Color();
 
     function updatePlayer(dt) {
-      const { moveX, moveY, jumpTriggered } = readInputs(dt);
+      const { moveX, moveY, jumpTriggered, swimUpHeld } = readInputs(dt);
 
       if (!renderer.xr.isPresenting) {
-        camera.position.y = EYE_HEIGHT;
+        camera.position.y = isSeated ? SEATED_EYE_HEIGHT : EYE_HEIGHT;
         camera.rotation.order = 'YXZ';
         camera.rotation.y = desktopYaw;
         camera.rotation.x = desktopPitch;
       }
       playerRig.updateMatrixWorld(true);
+
+      camera.getWorldPosition(headPosVec);
+      isUnderwater = headPosVec.y < SEA_LEVEL;
 
       camera.getWorldDirection(forwardVec);
       forwardVec.y = 0;
@@ -1520,6 +1828,7 @@
       else forwardVec.set(0, 0, -1);
       rightVec.crossVectors(forwardVec, upAxis).normalize();
 
+      const speed = MOVE_SPEED * (isUnderwater ? UNDERWATER_SPEED_MULT : 1.0);
       const forwardInput = -moveY;
       const strafeInput = moveX;
 
@@ -1528,8 +1837,8 @@
         const normF = mag > 1 ? forwardInput / mag : forwardInput;
         const normS = mag > 1 ? strafeInput / mag : strafeInput;
 
-        playerRig.position.x += (forwardVec.x * normF + rightVec.x * normS) * MOVE_SPEED * dt;
-        playerRig.position.z += (forwardVec.z * normF + rightVec.z * normS) * MOVE_SPEED * dt;
+        playerRig.position.x += (forwardVec.x * normF + rightVec.x * normS) * speed * dt;
+        playerRig.position.z += (forwardVec.z * normF + rightVec.z * normS) * speed * dt;
       }
 
       for (let i = 0; i < colliders.length; i++) {
@@ -1557,20 +1866,18 @@
         playerRig.position.z *= clampRatio;
       }
 
-      const groundY = getTerrainHeight(playerRig.position.x, playerRig.position.z);
+      const vrSeatedOffset = (isSeated && renderer.xr.isPresenting) ? SEATED_VR_OFFSET : 0;
+      const groundY = getTerrainHeight(playerRig.position.x, playerRig.position.z) + vrSeatedOffset;
 
-      if (jumpTriggered && isGrounded) {
-        verticalVel = JUMP_VELOCITY;
-        isGrounded = false;
-        jumpFlash = 1.0;
-      }
-
-      if (isGrounded && playerRig.position.y - groundY > 1.4) {
-        isGrounded = false;
-      }
-
-      if (!isGrounded) {
-        verticalVel -= GRAVITY * dt;
+      if (isUnderwater) {
+        if (swimUpHeld) {
+          verticalVel = THREE.MathUtils.lerp(verticalVel, 3.2, 1 - Math.exp(-5 * dt));
+          isGrounded = false;
+          jumpFlash = 0.7;
+        } else {
+          verticalVel -= GRAVITY * 0.14 * dt;
+          verticalVel *= Math.exp(-3.5 * dt);
+        }
         playerRig.position.y += verticalVel * dt;
         if (playerRig.position.y <= groundY) {
           playerRig.position.y = groundY;
@@ -1578,7 +1885,34 @@
           isGrounded = true;
         }
       } else {
-        playerRig.position.y = groundY;
+        if (jumpTriggered && isGrounded) {
+          verticalVel = JUMP_VELOCITY;
+          isGrounded = false;
+          jumpFlash = 1.0;
+        }
+
+        if (isGrounded && playerRig.position.y - groundY > 1.4) {
+          isGrounded = false;
+        }
+
+        if (!isGrounded) {
+          verticalVel -= GRAVITY * dt;
+          playerRig.position.y += verticalVel * dt;
+          if (playerRig.position.y <= groundY) {
+            playerRig.position.y = groundY;
+            verticalVel = 0;
+            isGrounded = true;
+          }
+        } else {
+          playerRig.position.y = groundY;
+        }
+      }
+
+      if (isUnderwater) {
+        uwFogColor.copy(uwDeepColor).lerp(uwDayColor, currentDayFactor);
+        scene.background.copy(uwFogColor);
+        scene.fog.color.copy(uwFogColor);
+        scene.fog.density = 0.028;
       }
 
       if (jumpFlash > 0) jumpFlash = Math.max(0, jumpFlash - dt * 3.0);
@@ -1672,6 +2006,8 @@
       updateSunAndMoon(dt, elapsedSec);
       updateOcean(elapsedSec, currentDayFactor);
       updateEmbers(dt, elapsedSec);
+      updateVolcanoPlume(dt, elapsedSec);
+      updateUnderwater(dt, elapsedSec);
       updatePlayer(dt);
 
       renderer.render(scene, camera);
