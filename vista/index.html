@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Vista VR — v0.06</title>
+  <title>Vista VR — v0.07</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     html, body {
@@ -108,7 +108,7 @@
 </head>
 <body>
   <div id="center-overlay">
-    <div id="title-pill">VISTA <span style="opacity:0.65">v0.06</span> • <span id="time-label">Day</span></div>
+    <div id="title-pill">VISTA <span style="opacity:0.65">v0.07</span> • <span id="time-label">Day</span></div>
     <div id="asset-status"></div>
     <button id="vr-btn">Checking WebXR...</button>
     <div id="controls-hint">Desktop: Click to look • WASD move • Q/E 15° turn • Space jump</div>
@@ -564,9 +564,65 @@
     const campfirePos = { x: 0, z: 0 };
     const campfireGroundY = getTerrainHeight(campfirePos.x, campfirePos.z);
 
-    const fireLight = new THREE.PointLight(0xff7b29, 8.0, 38, 1.35);
-    fireLight.position.set(campfirePos.x, campfireGroundY + 0.85, campfirePos.z);
+    const fireLight = new THREE.PointLight(0xff7b29, 6.0, 34, 1.4);
+    fireLight.position.set(campfirePos.x, campfireGroundY + 1.05, campfirePos.z);
     scene.add(fireLight);
+
+    // Floating campfire embers rising into the night sky
+    const EMBER_COUNT = 48;
+    const emberPositions = new Float32Array(EMBER_COUNT * 3);
+    const emberData = [];
+    for (let i = 0; i < EMBER_COUNT; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const rad = Math.random() * 0.42;
+      const life = Math.random();
+      emberData.push({
+        angle,
+        rad,
+        speed: 0.65 + Math.random() * 0.95,
+        swirl: (Math.random() - 0.5) * 2.2,
+        phase: Math.random() * Math.PI * 2,
+        life
+      });
+      emberPositions[i * 3] = campfirePos.x + Math.cos(angle) * rad;
+      emberPositions[i * 3 + 1] = campfireGroundY + 0.3 + life * 3.2;
+      emberPositions[i * 3 + 2] = campfirePos.z + Math.sin(angle) * rad;
+    }
+    const emberGeo = new THREE.BufferGeometry();
+    emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPositions, 3));
+    const emberMat = new THREE.PointsMaterial({
+      color: 0xff8c2a,
+      size: 0.085,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const emberPoints = new THREE.Points(emberGeo, emberMat);
+    scene.add(emberPoints);
+
+    function updateEmbers(dt, elapsedSec) {
+      const pos = emberGeo.attributes.position;
+      for (let i = 0; i < EMBER_COUNT; i++) {
+        const e = emberData[i];
+        e.life += dt * e.speed * 0.35;
+        if (e.life >= 1.0) {
+          e.life = 0;
+          e.angle = Math.random() * Math.PI * 2;
+          e.rad = Math.random() * 0.38;
+        }
+        const y = campfireGroundY + 0.35 + e.life * 3.4;
+        const drift = e.rad + e.life * 0.45;
+        const a = e.angle + e.swirl * e.life + Math.sin(elapsedSec * 2.2 + e.phase) * 0.25;
+        pos.setXYZ(
+          i,
+          campfirePos.x + Math.cos(a) * drift,
+          y,
+          campfirePos.z + Math.sin(a) * drift
+        );
+      }
+      pos.needsUpdate = true;
+    }
 
     loadGLTFNoCache(
       './campfire.glb',
@@ -585,14 +641,14 @@
           const maxHoriz = Math.max(size.x, size.z, 0.001);
           const scale = 1.8 / maxHoriz;
 
-          // Make flame parts glow vividly in the dark
+          // Only make the flames glow, keeping logs and stones natural
           fireRoot.traverse((child) => {
             if (child.isMesh && child.material) {
               const mats = Array.isArray(child.material) ? child.material : [child.material];
               for (const m of mats) {
-                if (m.name && m.name.toLowerCase().includes('fire')) {
+                if (m.name && m.name.toLowerCase().includes('fire_mat')) {
                   m.emissive = new THREE.Color(0xff6b1a);
-                  m.emissiveIntensity = 1.8;
+                  m.emissiveIntensity = 1.4;
                 }
               }
             }
@@ -757,7 +813,7 @@
         + Math.sin(elapsedSec * 14.3) * 0.12
         + Math.sin(elapsedSec * 23.7) * 0.08
         + Math.cos(elapsedSec * 37.1) * 0.05;
-      const fireBase = THREE.MathUtils.lerp(20.0, 5.5, dayFactor);
+      const fireBase = THREE.MathUtils.lerp(15.0, 2.2, dayFactor);
       fireLight.intensity = fireBase * flicker;
       fireLight.position.x = campfirePos.x + Math.sin(elapsedSec * 19.0) * 0.04;
       fireLight.position.z = campfirePos.z + Math.cos(elapsedSec * 17.0) * 0.04;
@@ -1445,6 +1501,7 @@
 
       updateSunAndMoon(dt, elapsedSec);
       updateOcean(elapsedSec, currentDayFactor);
+      updateEmbers(dt, elapsedSec);
       updatePlayer(dt);
 
       renderer.render(scene, camera);
