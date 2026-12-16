@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Vista VR — v0.09</title>
+  <title>Vista VR — v0.10</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     html, body {
@@ -133,7 +133,7 @@
 </head>
 <body>
   <div id="center-overlay">
-    <div id="title-pill">VISTA <span style="opacity:0.65">v0.09</span> • <span id="time-label">Day</span></div>
+    <div id="title-pill">VISTA <span style="opacity:0.65">v0.10</span> • <span id="time-label">Day</span></div>
     <div id="asset-status"></div>
     <div class="overlay-btns">
       <button id="vr-btn">Checking WebXR...</button>
@@ -1110,8 +1110,17 @@
       'campfire.glb'
     );
 
-    // 3. Cottage closer to the campfire on flat ground — front step flush
+    // 3. Cottage closer to the campfire on flat ground — mesh-accurate stairs & walls
     const cottagePos = { x: 8.5, z: -7.5 };
+    let cottageWrapper = null;
+    const cottageRaycaster = new THREE.Raycaster();
+    const cottageRayOrigin = new THREE.Vector3();
+    const cottageDownDir = new THREE.Vector3(0, -1, 0);
+    const cottageRadialDirs = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      cottageRadialDirs.push(new THREE.Vector3(Math.cos(a), 0, Math.sin(a)));
+    }
     gltfLoader.load(
       './cottage.glb',
       (gltf) => {
@@ -1137,9 +1146,8 @@
           wrapper.position.set(cottagePos.x, groundY, cottagePos.z);
           wrapper.rotation.y = Math.atan2(-cottagePos.x, -cottagePos.z);
           scene.add(wrapper);
-
-          const footprintR = Math.max(size.x, size.z) * scale * 0.45;
-          colliders.push({ x: cottagePos.x, z: cottagePos.z, radius: footprintR, type: 'cottage' });
+          wrapper.updateMatrixWorld(true);
+          cottageWrapper = wrapper;
         } catch (err) {
           reportAssetError('cottage.glb', err);
         }
@@ -1867,7 +1875,53 @@
       }
 
       const vrSeatedOffset = (isSeated && renderer.xr.isPresenting) ? SEATED_VR_OFFSET : 0;
-      const groundY = getTerrainHeight(playerRig.position.x, playerRig.position.z) + vrSeatedOffset;
+      let baseTerrainY = getTerrainHeight(playerRig.position.x, playerRig.position.z);
+      let walkY = baseTerrainY;
+
+      if (cottageWrapper && Math.hypot(playerRig.position.x - cottagePos.x, playerRig.position.z - cottagePos.z) < 12) {
+        const currentFeetY = playerRig.position.y - vrSeatedOffset;
+        cottageRayOrigin.set(playerRig.position.x, Math.max(baseTerrainY, currentFeetY) + 0.72, playerRig.position.z);
+        cottageRaycaster.set(cottageRayOrigin, cottageDownDir);
+        cottageRaycaster.near = 0;
+        cottageRaycaster.far = 1.8;
+        const stepHits = cottageRaycaster.intersectObject(cottageWrapper, true);
+        if (stepHits.length > 0 && stepHits[0].point.y <= baseTerrainY + 0.85) {
+          walkY = Math.max(baseTerrainY, stepHits[0].point.y);
+        }
+
+        const wallCheckDist = PLAYER_RADIUS + 0.08;
+        for (let h = 0; h < 2; h++) {
+          const rayY = walkY + (h === 0 ? 1.08 : 1.55);
+          for (let d = 0; d < cottageRadialDirs.length; d++) {
+            const dir = cottageRadialDirs[d];
+            cottageRayOrigin.set(playerRig.position.x, rayY, playerRig.position.z);
+            cottageRaycaster.set(cottageRayOrigin, dir);
+            cottageRaycaster.near = 0;
+            cottageRaycaster.far = wallCheckDist;
+            const wallHits = cottageRaycaster.intersectObject(cottageWrapper, true);
+            if (wallHits.length > 0) {
+              const push = wallCheckDist - wallHits[0].distance;
+              if (push > 0) {
+                playerRig.position.x -= dir.x * push;
+                playerRig.position.z -= dir.z * push;
+              }
+            }
+          }
+        }
+
+        baseTerrainY = getTerrainHeight(playerRig.position.x, playerRig.position.z);
+        walkY = baseTerrainY;
+        cottageRayOrigin.set(playerRig.position.x, Math.max(baseTerrainY, currentFeetY) + 0.72, playerRig.position.z);
+        cottageRaycaster.set(cottageRayOrigin, cottageDownDir);
+        cottageRaycaster.near = 0;
+        cottageRaycaster.far = 1.8;
+        const finalStepHits = cottageRaycaster.intersectObject(cottageWrapper, true);
+        if (finalStepHits.length > 0 && finalStepHits[0].point.y <= baseTerrainY + 0.85) {
+          walkY = Math.max(baseTerrainY, finalStepHits[0].point.y);
+        }
+      }
+
+      const groundY = walkY + vrSeatedOffset;
 
       if (isUnderwater) {
         if (swimUpHeld) {
