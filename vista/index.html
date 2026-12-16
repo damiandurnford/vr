@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Vista VR — v0.07</title>
+  <title>Vista VR — v0.08</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     html, body {
@@ -108,7 +108,7 @@
 </head>
 <body>
   <div id="center-overlay">
-    <div id="title-pill">VISTA <span style="opacity:0.65">v0.07</span> • <span id="time-label">Day</span></div>
+    <div id="title-pill">VISTA <span style="opacity:0.65">v0.08</span> • <span id="time-label">Day</span></div>
     <div id="asset-status"></div>
     <button id="vr-btn">Checking WebXR...</button>
     <div id="controls-hint">Desktop: Click to look • WASD move • Q/E 15° turn • Space jump</div>
@@ -250,6 +250,97 @@
     // =========================================================================
     // ISLAND TERRAIN MESH (Countryside + Cliff Face + Sandy Beach)
     // =========================================================================
+    function createGrassTextures() {
+      const size = 512;
+      const colorCanvas = document.createElement('canvas');
+      colorCanvas.width = size;
+      colorCanvas.height = size;
+      const cCtx = colorCanvas.getContext('2d');
+
+      const bumpCanvas = document.createElement('canvas');
+      bumpCanvas.width = size;
+      bumpCanvas.height = size;
+      const bCtx = bumpCanvas.getContext('2d');
+
+      // Neutral base so vertexColors (grass, cliff, sand) tint accurately
+      cCtx.fillStyle = '#e5eae0';
+      cCtx.fillRect(0, 0, size, size);
+      bCtx.fillStyle = '#787878';
+      bCtx.fillRect(0, 0, size, size);
+
+      let s = 918273;
+      const texRand = () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+
+      // Soft organic patches
+      for (let i = 0; i < 420; i++) {
+        const x = texRand() * size;
+        const y = texRand() * size;
+        const rad = 8 + texRand() * 26;
+        const shade = Math.floor(205 + texRand() * 42);
+        const bShade = Math.floor(100 + texRand() * 55);
+        for (const ox of [-size, 0, size]) {
+          for (const oy of [-size, 0, size]) {
+            if (x + ox < -rad || x + ox > size + rad || y + oy < -rad || y + oy > size + rad) continue;
+            cCtx.fillStyle = `rgba(${shade - 6}, ${shade}, ${shade - 10}, 0.14)`;
+            cCtx.beginPath();
+            cCtx.arc(x + ox, y + oy, rad, 0, Math.PI * 2);
+            cCtx.fill();
+
+            bCtx.fillStyle = `rgba(${bShade}, ${bShade}, ${bShade}, 0.18)`;
+            bCtx.beginPath();
+            bCtx.arc(x + ox, y + oy, rad, 0, Math.PI * 2);
+            bCtx.fill();
+          }
+        }
+      }
+
+      // Crisp grass blade & soil grain strokes
+      for (let i = 0; i < 3600; i++) {
+        const x = texRand() * size;
+        const y = texRand() * size;
+        const len = 4 + texRand() * 11;
+        const ang = (texRand() - 0.5) * 0.7;
+        const bright = texRand() > 0.45;
+        const cVal = bright ? Math.floor(232 + texRand() * 23) : Math.floor(172 + texRand() * 34);
+        const bVal = bright ? Math.floor(165 + texRand() * 75) : Math.floor(55 + texRand() * 45);
+
+        for (const ox of [-size, 0, size]) {
+          for (const oy of [-size, 0, size]) {
+            if (x + ox < -len || x + ox > size + len || y + oy < -len || y + oy > size + len) continue;
+            cCtx.strokeStyle = `rgba(${cVal - 5}, ${cVal}, ${cVal - 10}, 0.42)`;
+            cCtx.lineWidth = 1.1 + texRand() * 1.1;
+            cCtx.beginPath();
+            cCtx.moveTo(x + ox, y + oy);
+            cCtx.lineTo(x + ox + Math.sin(ang) * len, y + oy - Math.cos(ang) * len);
+            cCtx.stroke();
+
+            bCtx.strokeStyle = `rgba(${bVal}, ${bVal}, ${bVal}, 0.5)`;
+            bCtx.lineWidth = 1.2;
+            bCtx.beginPath();
+            bCtx.moveTo(x + ox, y + oy);
+            bCtx.lineTo(x + ox + Math.sin(ang) * len, y + oy - Math.cos(ang) * len);
+            bCtx.stroke();
+          }
+        }
+      }
+
+      const map = new THREE.CanvasTexture(colorCanvas);
+      map.wrapS = THREE.RepeatWrapping;
+      map.wrapT = THREE.RepeatWrapping;
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = 4;
+
+      const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+      bumpMap.wrapS = THREE.RepeatWrapping;
+      bumpMap.wrapT = THREE.RepeatWrapping;
+      bumpMap.anisotropy = 4;
+
+      return { map, bumpMap };
+    }
+
     function buildIslandTerrain() {
       const radialSegs = 145;
       const angularSegs = 180;
@@ -257,11 +348,12 @@
 
       const positions = [];
       const colors = [];
+      const uvs = [];
       const indices = [];
 
-      const cLowGrass = new THREE.Color(0x3f8f3d);
-      const cMidGrass = new THREE.Color(0x5ab046);
-      const cHighGrass = new THREE.Color(0x84c45c);
+      const cLowGrass = new THREE.Color(0x3a8436);
+      const cMidGrass = new THREE.Color(0x4f9f41);
+      const cHighGrass = new THREE.Color(0x78b854);
       const cCliffTop = new THREE.Color(0x7c7465);
       const cCliffRock = new THREE.Color(0x524c44);
       const cSand = new THREE.Color(0xe6cf9a);
@@ -271,6 +363,7 @@
       const h0 = getTerrainHeight(0, 0);
       positions.push(0, h0, 0);
       colors.push(cMidGrass.r, cMidGrass.g, cMidGrass.b);
+      uvs.push(0, 0);
 
       for (let r = 1; r <= radialSegs; r++) {
         const radius = (r / radialSegs) * maxMeshR;
@@ -280,6 +373,7 @@
           const z = Math.sin(theta) * radius;
           const y = getTerrainHeight(x, z);
           positions.push(x, y, z);
+          uvs.push(x * 0.16, z * 0.16);
 
           const cliffR = getIslandRadius(theta);
           const beachFootR = cliffR + 6;
@@ -326,19 +420,95 @@
       const terrainGeo = new THREE.BufferGeometry();
       terrainGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      terrainGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
       terrainGeo.setIndex(indices);
       terrainGeo.computeVertexNormals();
 
+      const { map: grassTex, bumpMap: grassBumpTex } = createGrassTextures();
       const terrainMat = new THREE.MeshStandardMaterial({
         vertexColors: true,
-        roughness: 0.92,
+        map: grassTex,
+        bumpMap: grassBumpTex,
+        bumpScale: 0.28,
+        roughness: 0.94,
         metalness: 0.02,
-        flatShading: true
+        flatShading: false
       });
 
       scene.add(new THREE.Mesh(terrainGeo, terrainMat));
     }
     buildIslandTerrain();
+
+    function buildGrassTufts() {
+      const bladeCountPerTuft = 5;
+      const positions = [];
+      const colors = [];
+      const cRoot = new THREE.Color(0x285e2a);
+      const cTip = new THREE.Color(0x7cc452);
+
+      for (let b = 0; b < bladeCountPerTuft; b++) {
+        const ang = (b / bladeCountPerTuft) * Math.PI * 2 + (b % 2) * 0.25;
+        const ox = Math.cos(ang) * 0.09;
+        const oz = Math.sin(ang) * 0.09;
+        const lean = 0.14;
+        const tx = ox + Math.cos(ang) * lean;
+        const tz = oz + Math.sin(ang) * lean;
+        const h = 0.28 + (b % 3) * 0.08;
+        const w = 0.055;
+        const px = -Math.sin(ang) * w;
+        const pz = Math.cos(ang) * w;
+
+        positions.push(ox - px, 0, oz - pz, ox + px, 0, oz + pz, tx, h, tz);
+        colors.push(cRoot.r, cRoot.g, cRoot.b, cRoot.r, cRoot.g, cRoot.b, cTip.r, cTip.g, cTip.b);
+      }
+
+      const tuftGeo = new THREE.BufferGeometry();
+      tuftGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      tuftGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      tuftGeo.computeVertexNormals();
+
+      const tuftMat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.86,
+        metalness: 0.0,
+        side: THREE.DoubleSide
+      });
+
+      const TUFT_COUNT = 3200;
+      const instGrass = new THREE.InstancedMesh(tuftGeo, tuftMat, TUFT_COUNT);
+      instGrass.frustumCulled = false;
+      const dummy = new THREE.Object3D();
+
+      let gs = 73319;
+      const gRand = () => {
+        gs = (gs * 1664525 + 1013904223) >>> 0;
+        return gs / 4294967296;
+      };
+
+      let placed = 0;
+      let guard = 0;
+      while (placed < TUFT_COUNT && guard < TUFT_COUNT * 4) {
+        guard++;
+        const theta = gRand() * Math.PI * 2;
+        const maxR = getIslandRadius(theta) - 9;
+        const r = 2.2 + Math.sqrt(gRand()) * (maxR - 2.2);
+        const x = Math.cos(theta) * r;
+        const z = Math.sin(theta) * r;
+        if (Math.hypot(x - 13.5, z + 11.5) < 6.5) continue;
+
+        const y = getTerrainHeight(x, z);
+        dummy.position.set(x, y - 0.03, z);
+        dummy.rotation.set(0, gRand() * Math.PI * 2, 0);
+        dummy.scale.set(0.7 + gRand() * 0.65, 0.7 + gRand() * 0.75, 0.7 + gRand() * 0.65);
+        dummy.updateMatrix();
+        instGrass.setMatrixAt(placed, dummy.matrix);
+        placed++;
+      }
+      instGrass.count = placed;
+      instGrass.instanceMatrix.needsUpdate = true;
+      scene.add(instGrass);
+    }
+    buildGrassTufts();
 
     // =========================================================================
     // ROLLING OCEAN WAVES & MOONLIT GLISTEN + BEACH SURF FOAM
@@ -564,8 +734,8 @@
     const campfirePos = { x: 0, z: 0 };
     const campfireGroundY = getTerrainHeight(campfirePos.x, campfirePos.z);
 
-    const fireLight = new THREE.PointLight(0xff7b29, 6.0, 34, 1.4);
-    fireLight.position.set(campfirePos.x, campfireGroundY + 1.05, campfirePos.z);
+    const fireLight = new THREE.PointLight(0xff7b29, 2.2, 28, 2.0);
+    fireLight.position.set(campfirePos.x, campfireGroundY + 1.25, campfirePos.z);
     scene.add(fireLight);
 
     // Floating campfire embers rising into the night sky
@@ -648,7 +818,7 @@
               for (const m of mats) {
                 if (m.name && m.name.toLowerCase().includes('fire_mat')) {
                   m.emissive = new THREE.Color(0xff6b1a);
-                  m.emissiveIntensity = 1.4;
+                  m.emissiveIntensity = 0.45;
                 }
               }
             }
@@ -813,7 +983,7 @@
         + Math.sin(elapsedSec * 14.3) * 0.12
         + Math.sin(elapsedSec * 23.7) * 0.08
         + Math.cos(elapsedSec * 37.1) * 0.05;
-      const fireBase = THREE.MathUtils.lerp(15.0, 2.2, dayFactor);
+      const fireBase = THREE.MathUtils.lerp(4.2, 0.7, dayFactor);
       fireLight.intensity = fireBase * flicker;
       fireLight.position.x = campfirePos.x + Math.sin(elapsedSec * 19.0) * 0.04;
       fireLight.position.z = campfirePos.z + Math.cos(elapsedSec * 17.0) * 0.04;
