@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Vista VR — v0.01</title>
+  <title>Vista VR — v0.02</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     html, body {
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #050814;
+      background: #030612;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       color: #fff;
     }
@@ -34,7 +34,7 @@
       backdrop-filter: blur(6px);
     }
 
-    #minimap-2d { top: 18px; left: 18px; width: 132px; height: 132px; }
+    #minimap-2d { top: 18px; left: 18px; width: 136px; height: 136px; }
     #compass-2d { top: 18px; right: 18px; width: 112px; height: 112px; }
     #joystick-2d { bottom: 22px; left: 22px; width: 108px; height: 108px; }
     #jump-2d { bottom: 22px; right: 22px; width: 108px; height: 108px; }
@@ -86,6 +86,46 @@
       padding: 4px 10px;
       border-radius: 8px;
     }
+
+    /* Desktop Death Overlay */
+    #death-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle, rgba(120, 10, 10, 0.55) 0%, rgba(15, 2, 2, 0.88) 100%);
+      backdrop-filter: blur(4px);
+    }
+    #death-overlay.visible { display: flex; }
+    body.vr-active #death-overlay { display: none !important; }
+    #death-title {
+      font-size: clamp(42px, 7vw, 84px);
+      font-weight: 800;
+      letter-spacing: 6px;
+      color: #ef4444;
+      text-shadow: 0 4px 30px rgba(239, 68, 68, 0.7);
+      margin-bottom: 14px;
+    }
+    #death-sub {
+      font-size: 16px;
+      color: rgba(255, 255, 255, 0.85);
+      margin-bottom: 22px;
+    }
+    #respawn-btn {
+      background: #ef4444;
+      color: #fff;
+      border: none;
+      padding: 12px 28px;
+      border-radius: 999px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 6px 24px rgba(239, 68, 68, 0.45);
+    }
+    #respawn-btn:hover { background: #dc2626; }
   </style>
 
   <script type="importmap">
@@ -99,7 +139,7 @@
 </head>
 <body>
   <div id="center-overlay">
-    <div id="title-pill">VISTA <span style="opacity:0.65">v0.01</span> • <span id="time-label">Day</span></div>
+    <div id="title-pill">VISTA <span style="opacity:0.65">v0.02</span> • <span id="time-label">Day</span></div>
     <button id="vr-btn">Checking WebXR...</button>
     <div id="controls-hint">Desktop: Click to look • WASD move • Q/E 15° turn • Space jump</div>
   </div>
@@ -111,18 +151,26 @@
     <canvas id="jump-2d" class="hud-circle" width="256" height="256"></canvas>
   </div>
 
+  <div id="death-overlay">
+    <div id="death-title">YOU ARE DEAD</div>
+    <div id="death-sub">You plunged off the island cliff into the sea.</div>
+    <button id="respawn-btn">Respawn on Island (R)</button>
+  </div>
+
   <script type="module">
     import * as THREE from 'three';
 
     // =========================================================================
     // WORLD CONFIGURATION
     // =========================================================================
-    const WORLD_RADIUS = 200;          // Circular world radius (meters)
+    const WORLD_RADIUS = 500;          // 500m Island Radius
+    const SEA_LEVEL = 0;               // Ocean surface Y
+    const CLIFF_HEIGHT_BASE = 16;      // Minimum cliff elevation above sea
     const PLAYER_RADIUS = 0.45;        // Collision radius for player
     const EYE_HEIGHT = 1.65;           // Desktop camera eye height
-    const MOVE_SPEED = 7.5;            // Walking speed (m/s)
+    const MOVE_SPEED = 9.0;            // Walking speed (m/s)
     const SNAP_TURN_RAD = THREE.MathUtils.degToRad(15); // Locked 15° snap turn
-    const JUMP_VELOCITY = 7.2;         // Jump impulse (m/s)
+    const JUMP_VELOCITY = 7.6;         // Jump impulse (m/s)
     const GRAVITY = 18.0;              // Gravity (m/s^2)
     const DAY_CYCLE_SECONDS = 75.0;    // Full Sun & Moon cycle duration (seconds)
 
@@ -139,64 +187,96 @@
     document.body.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x7ec8ff);
-    scene.fog = new THREE.FogExp2(0x7ec8ff, 0.0042);
+    scene.background = new THREE.Color(0x70c4ff);
+    scene.fog = new THREE.FogExp2(0x70c4ff, 0.0021);
 
-    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 900);
+    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 1800);
 
-    // Player rig holds the camera + VR controllers so 15° snap-turns rotate everything together
     const playerRig = new THREE.Group();
-    playerRig.position.set(0, 0, 0);
     scene.add(playerRig);
     playerRig.add(camera);
 
-    // Desktop fallback look angles (only used when not in VR)
     let desktopYaw = 0;
     let desktopPitch = 0;
 
     // =========================================================================
-    // TERRAIN HEIGHT FUNCTION (Undulating Countryside)
+    // ORGANIC ISLAND SHAPE & UNDULATING CLIFF TERRAIN
     // =========================================================================
+    // Returns organic island cliff-edge radius at angle theta (<= 500m)
+    function getIslandRadius(theta) {
+      const r = 452
+        + 24 * Math.sin(2 * theta + 0.4)
+        + 16 * Math.cos(3 * theta - 0.9)
+        + 11 * Math.sin(5 * theta + 1.7)
+        + 6 * Math.cos(7 * theta - 0.3);
+      return Math.min(WORLD_RADIUS - 2, r);
+    }
+
+    // Precompute island outline polygon for fast minimap rendering
+    const islandOutline = [];
+    for (let i = 0; i < 180; i++) {
+      const theta = (i / 180) * Math.PI * 2;
+      const r = getIslandRadius(theta);
+      islandOutline.push({ x: Math.cos(theta) * r, z: Math.sin(theta) * r });
+    }
+
+    function getCountrysideHeight(x, z) {
+      const dist = Math.hypot(x, z);
+      const spawnFlatten = THREE.MathUtils.smoothstep(dist, 6, 30);
+
+      const h1 = Math.sin(x * 0.016) * Math.cos(z * 0.014) * 11.0;
+      const h2 = Math.sin(x * 0.038 + 1.3) * Math.sin(z * 0.035 + 0.7) * 4.8;
+      const h3 = Math.cos((x + z) * 0.075) * 1.6;
+
+      return CLIFF_HEIGHT_BASE + (h1 + h2 + h3) * spawnFlatten;
+    }
+
     function getTerrainHeight(x, z) {
       const dist = Math.hypot(x, z);
-      // Keep spawn area gentle
-      const spawnFlatten = THREE.MathUtils.smoothstep(dist, 4, 22);
+      const theta = Math.atan2(z, x);
+      const coastR = getIslandRadius(theta);
+      const inlandH = getCountrysideHeight(x, z);
 
-      // Multi-octave rolling hills
-      const h1 = Math.sin(x * 0.028) * Math.cos(z * 0.025) * 7.5;
-      const h2 = Math.sin(x * 0.062 + 1.3) * Math.sin(z * 0.058 + 0.7) * 3.2;
-      const h3 = Math.cos((x + z) * 0.11) * 1.1;
-
-      // Subtle rise near the outer edge to frame the horizon naturally
-      const rim = THREE.MathUtils.smoothstep(dist, WORLD_RADIUS * 0.78, WORLD_RADIUS) * 4.5;
-
-      return (h1 + h2 + h3) * spawnFlatten + rim;
+      // Sharp cliff drop-off at the island edge
+      if (dist <= coastR - 6) {
+        return inlandH;
+      } else if (dist < coastR + 7) {
+        const t = THREE.MathUtils.smoothstep(dist, coastR - 6, coastR + 7);
+        // Steep rocky cliff dropping from plateau (~16m+) down to seabed (-9m)
+        const cliffNoise = Math.sin(theta * 36) * 0.8 + Math.cos(dist * 0.9) * 0.5;
+        return THREE.MathUtils.lerp(inlandH, -9.0, t) + cliffNoise * (1 - Math.abs(t * 2 - 1));
+      } else {
+        return -9.0;
+      }
     }
 
     // =========================================================================
-    // CIRCULAR TERRAIN MESH
+    // ISLAND TERRAIN MESH (500m Radius + Cliff Face)
     // =========================================================================
-    function buildTerrain() {
-      const radialSegs = 90;
-      const angularSegs = 120;
-      const geo = new THREE.CircleGeometry(WORLD_RADIUS + 8, angularSegs);
-      // CircleGeometry only has outer ring; build a proper subdivided polar disc
+    function buildIslandTerrain() {
+      const radialSegs = 135;
+      const angularSegs = 180;
+      const maxMeshR = WORLD_RADIUS + 22;
+
       const positions = [];
       const colors = [];
       const indices = [];
 
-      const cLow = new THREE.Color(0x3f8f3d);
-      const cMid = new THREE.Color(0x5ab046);
-      const cHigh = new THREE.Color(0x84c45c);
-      const cRim = new THREE.Color(0x6f8558);
+      const cLowGrass = new THREE.Color(0x3f8f3d);
+      const cMidGrass = new THREE.Color(0x5ab046);
+      const cHighGrass = new THREE.Color(0x84c45c);
+      const cCliffTop = new THREE.Color(0x7c7465);
+      const cCliffRock = new THREE.Color(0x524c44);
+      const cSeabed = new THREE.Color(0x1f2d38);
 
-      // Center vertex
       const h0 = getTerrainHeight(0, 0);
       positions.push(0, h0, 0);
-      colors.push(cMid.r, cMid.g, cMid.b);
+      colors.push(cMidGrass.r, cMidGrass.g, cMidGrass.b);
 
       for (let r = 1; r <= radialSegs; r++) {
-        const radius = (r / radialSegs) * (WORLD_RADIUS + 12);
+        // Concentrate slightly more rings near the cliff edge for crisp cliff faces
+        const frac = r / radialSegs;
+        const radius = frac * maxMeshR;
         for (let a = 0; a < angularSegs; a++) {
           const theta = (a / angularSegs) * Math.PI * 2;
           const x = Math.cos(theta) * radius;
@@ -204,23 +284,30 @@
           const y = getTerrainHeight(x, z);
           positions.push(x, y, z);
 
-          // Color by elevation + slight variation
-          const t = THREE.MathUtils.clamp((y + 6) / 18, 0, 1);
-          const col = new THREE.Color().copy(cLow).lerp(cMid, THREE.MathUtils.clamp(t * 1.4, 0, 1));
-          if (t > 0.55) col.lerp(cHigh, (t - 0.55) * 1.8);
-          if (radius > WORLD_RADIUS - 4) col.lerp(cRim, 0.35);
+          const coastR = getIslandRadius(theta);
+          const col = new THREE.Color();
+
+          if (radius > coastR + 4) {
+            col.copy(cSeabed);
+          } else if (radius > coastR - 5) {
+            // Cliff face rock coloring
+            const cliffT = THREE.MathUtils.clamp((y + 6) / 22, 0, 1);
+            col.copy(cCliffRock).lerp(cCliffTop, cliffT);
+          } else {
+            const t = THREE.MathUtils.clamp((y - 6) / 24, 0, 1);
+            col.copy(cLowGrass).lerp(cMidGrass, THREE.MathUtils.clamp(t * 1.4, 0, 1));
+            if (t > 0.55) col.lerp(cHighGrass, (t - 0.55) * 1.6);
+          }
 
           colors.push(col.r, col.g, col.b);
         }
       }
 
-      // Inner fan
       for (let a = 0; a < angularSegs; a++) {
         const nextA = (a + 1) % angularSegs;
         indices.push(0, 1 + nextA, 1 + a);
       }
 
-      // Rings
       for (let r = 1; r < radialSegs; r++) {
         const ringStart = 1 + (r - 1) * angularSegs;
         const nextRingStart = 1 + r * angularSegs;
@@ -248,18 +335,69 @@
         flatShading: true
       });
 
-      const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
-      scene.add(terrainMesh);
-      geo.dispose();
+      scene.add(new THREE.Mesh(terrainGeo, terrainMat));
     }
-    buildTerrain();
+    buildIslandTerrain();
+
+    // =========================================================================
+    // ROLLING OCEAN WAVES & MOONLIT GLISTEN + CLIFF SURF FOAM
+    // =========================================================================
+    const oceanGeo = new THREE.PlaneGeometry(2400, 2400, 130, 130);
+    oceanGeo.rotateX(-Math.PI / 2);
+    const oceanBasePos = Float32Array.from(oceanGeo.attributes.position.array);
+
+    const oceanMat = new THREE.MeshStandardMaterial({
+      color: 0x0b3b5c,
+      roughness: 0.14,     // Low roughness so Moon & Sun glisten across the waves
+      metalness: 0.35,
+      flatShading: false
+    });
+    const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
+    oceanMesh.position.y = SEA_LEVEL;
+    scene.add(oceanMesh);
+
+    // Crashing surf foam ring around the base of the island cliffs
+    const surfPoints = [];
+    for (let i = 0; i <= 180; i++) {
+      const theta = ((i % 180) / 180) * Math.PI * 2;
+      const r = getIslandRadius(theta) + 1.5;
+      surfPoints.push(new THREE.Vector3(Math.cos(theta) * r, SEA_LEVEL + 0.35, Math.sin(theta) * r));
+    }
+    const surfCurve = new THREE.CatmullRomCurve3(surfPoints, true);
+    const surfGeo = new THREE.TubeGeometry(surfCurve, 220, 3.2, 6, true);
+    const surfMat = new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.55
+    });
+    const surfMesh = new THREE.Mesh(surfGeo, surfMat);
+    scene.add(surfMesh);
+
+    function updateOcean(timeSec, dayFactor) {
+      const pos = oceanGeo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = oceanBasePos[i * 3];
+        const z = oceanBasePos[i * 3 + 2];
+        // Rolling multi-directional ocean swells
+        const w1 = Math.sin(x * 0.032 + timeSec * 1.45) * 0.85;
+        const w2 = Math.cos(z * 0.028 - timeSec * 1.15) * 0.65;
+        const w3 = Math.sin((x + z) * 0.055 + timeSec * 2.1) * 0.32;
+        pos.setY(i, w1 + w2 + w3);
+      }
+      pos.needsUpdate = true;
+      oceanGeo.computeVertexNormals();
+
+      // Tint ocean darker at night while keeping moonlit specular glisten crisp
+      oceanMat.color.setHex(0x051829).lerp(new THREE.Color(0x0f5c82), dayFactor);
+      surfMesh.position.y = SEA_LEVEL + 0.25 + Math.sin(timeSec * 1.8) * 0.45;
+      surfMat.opacity = THREE.MathUtils.lerp(0.28, 0.62, 0.5 + 0.5 * Math.sin(timeSec * 1.8));
+    }
 
     // =========================================================================
     // OBSTACLES: TREES, ROCKS, PLANTS (WITH COLLISION)
     // =========================================================================
-    const colliders = []; // { x, z, radius, type }
+    const colliders = [];
 
-    // Deterministic seeded PRNG so world layout is consistent
     let seed = 42197;
     function rand() {
       seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -281,41 +419,41 @@
 
     function addTree(x, z) {
       const y = getTerrainHeight(x, z);
-      const scale = 0.85 + rand() * 0.75;
+      const scale = 0.9 + rand() * 0.85;
       const group = new THREE.Group();
       group.position.set(x, y, z);
 
-      const trunkH = 2.6 * scale;
-      const trunkGeo = new THREE.CylinderGeometry(0.22 * scale, 0.36 * scale, trunkH, 7);
-      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+      const trunkH = 2.8 * scale;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * scale, 0.38 * scale, trunkH, 7), trunkMat);
       trunk.position.y = trunkH * 0.5;
       group.add(trunk);
 
       const lMat = leafMats[Math.floor(rand() * leafMats.length)];
-      const tiers = 3;
-      for (let i = 0; i < tiers; i++) {
-        const coneR = (1.9 - i * 0.42) * scale;
-        const coneH = (2.2 - i * 0.25) * scale;
+      for (let i = 0; i < 3; i++) {
+        const coneR = (2.0 - i * 0.44) * scale;
+        const coneH = (2.3 - i * 0.25) * scale;
         const cone = new THREE.Mesh(new THREE.ConeGeometry(coneR, coneH, 7), lMat);
-        cone.position.y = trunkH * 0.72 + i * (1.15 * scale);
+        cone.position.y = trunkH * 0.72 + i * (1.2 * scale);
         cone.rotation.y = rand() * Math.PI;
         group.add(cone);
       }
 
       scene.add(group);
-      colliders.push({ x, z, radius: 0.52 * scale, type: 'tree' });
+      colliders.push({ x, z, radius: 0.54 * scale, type: 'tree' });
     }
 
     function addRock(x, z) {
       const y = getTerrainHeight(x, z);
-      const scale = 0.7 + rand() * 1.4;
+      const scale = 0.75 + rand() * 1.5;
       const geo = new THREE.DodecahedronGeometry(scale, 0);
       const pos = geo.attributes.position;
       for (let i = 0; i < pos.count; i++) {
-        const vx = pos.getX(i) * (0.85 + rand() * 0.35);
-        const vy = pos.getY(i) * (0.65 + rand() * 0.35);
-        const vz = pos.getZ(i) * (0.85 + rand() * 0.35);
-        pos.setXYZ(i, vx, vy, vz);
+        pos.setXYZ(
+          i,
+          pos.getX(i) * (0.85 + rand() * 0.35),
+          pos.getY(i) * (0.65 + rand() * 0.35),
+          pos.getZ(i) * (0.85 + rand() * 0.35)
+        );
       }
       geo.computeVertexNormals();
       const rock = new THREE.Mesh(geo, rockMats[Math.floor(rand() * rockMats.length)]);
@@ -328,14 +466,13 @@
 
     function addPlant(x, z) {
       const y = getTerrainHeight(x, z);
-      const scale = 0.65 + rand() * 0.65;
+      const scale = 0.65 + rand() * 0.7;
       const group = new THREE.Group();
       group.position.set(x, y, z);
 
-      // Solid multi-clump shrub/plant you cannot walk through
       const clumps = 3 + Math.floor(rand() * 3);
       for (let i = 0; i < clumps; i++) {
-        const r = (0.45 + rand() * 0.3) * scale;
+        const r = (0.46 + rand() * 0.3) * scale;
         const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), plantMat);
         const ang = (i / clumps) * Math.PI * 2 + rand() * 0.5;
         const off = r * 0.55;
@@ -350,14 +487,15 @@
       }
 
       scene.add(group);
-      colliders.push({ x, z, radius: 0.72 * scale, type: 'plant' });
+      colliders.push({ x, z, radius: 0.74 * scale, type: 'plant' });
     }
 
     function scatterWorldObjects() {
-      const tryPlace = (minDistFromCenter, maxDist, minSpacing, fn) => {
+      const tryPlace = (minDistFromCenter, minSpacing, fn) => {
         for (let attempt = 0; attempt < 25; attempt++) {
-          const r = minDistFromCenter + Math.sqrt(rand()) * (maxDist - minDistFromCenter);
           const theta = rand() * Math.PI * 2;
+          const coastR = getIslandRadius(theta) - 8;
+          const r = minDistFromCenter + Math.sqrt(rand()) * (coastR - minDistFromCenter);
           const x = Math.cos(theta) * r;
           const z = Math.sin(theta) * r;
 
@@ -376,9 +514,9 @@
         }
       };
 
-      for (let i = 0; i < 165; i++) tryPlace(7, WORLD_RADIUS - 4, 3.2, addTree);
-      for (let i = 0; i < 115; i++) tryPlace(6, WORLD_RADIUS - 3, 2.4, addRock);
-      for (let i = 0; i < 140; i++) tryPlace(5, WORLD_RADIUS - 3, 1.8, addPlant);
+      for (let i = 0; i < 420; i++) tryPlace(8, 3.6, addTree);
+      for (let i = 0; i < 280; i++) tryPlace(7, 2.6, addRock);
+      for (let i = 0; i < 340; i++) tryPlace(6, 2.0, addPlant);
     }
     scatterWorldObjects();
 
@@ -391,37 +529,37 @@
     const sunLight = new THREE.DirectionalLight(0xfff5d6, 1.8);
     scene.add(sunLight);
 
-    const moonLight = new THREE.DirectionalLight(0x7aa2f7, 0.35);
+    // Stronger cool moonlight so the ocean glistens dramatically at night
+    const moonLight = new THREE.DirectionalLight(0xa5c8ff, 0.55);
     scene.add(moonLight);
 
     const sunMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(14, 24, 24),
+      new THREE.SphereGeometry(22, 24, 24),
       new THREE.MeshBasicMaterial({ color: 0xfff3b0, fog: false })
     );
     scene.add(sunMesh);
 
     const moonMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(10, 24, 24),
-      new THREE.MeshBasicMaterial({ color: 0xdbeafe, fog: false })
+      new THREE.SphereGeometry(16, 24, 24),
+      new THREE.MeshBasicMaterial({ color: 0xe2eeff, fog: false })
     );
     scene.add(moonMesh);
 
-    // Starfield dome for dark nights
-    const starCount = 700;
+    const starCount = 900;
     const starPositions = new Float32Array(starCount * 3);
     for (let i = 0; i < starCount; i++) {
       const u = rand();
       const v = rand();
       const theta = 2 * Math.PI * u;
       const phi = Math.acos(2 * v - 1);
-      const r = 460;
+      const r = 950;
       starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-      starPositions[i * 3 + 1] = Math.abs(r * Math.cos(phi)) + 15; // mostly upper hemisphere
+      starPositions[i * 3 + 1] = Math.abs(r * Math.cos(phi)) + 25;
       starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
     }
     const starGeo = new THREE.BufferGeometry();
     starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
-    const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.8, transparent: true, opacity: 0, fog: false });
+    const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2.8, transparent: true, opacity: 0, fog: false });
     const stars = new THREE.Points(starGeo, starMat);
     scene.add(stars);
 
@@ -434,53 +572,49 @@
     const nightGroundColor = new THREE.Color(0x060b14);
     const timeLabelEl = document.getElementById('time-label');
 
-    // Start at morning (~0.35 rad above horizon) so user starts in bright day
     let cycleTime = DAY_CYCLE_SECONDS * 0.28;
+    let currentDayFactor = 1.0;
 
     function updateSunAndMoon(dt) {
       cycleTime = (cycleTime + dt) % DAY_CYCLE_SECONDS;
-      const angle = (cycleTime / DAY_CYCLE_SECONDS) * Math.PI * 2; // 0 = sunrise, PI/2 = noon, PI = sunset, 3PI/2 = midnight
-      const orbitR = 380;
+      const angle = (cycleTime / DAY_CYCLE_SECONDS) * Math.PI * 2;
+      const orbitR = 780;
 
-      // Sun position
       const sunX = Math.cos(angle) * orbitR;
       const sunY = Math.sin(angle) * orbitR;
-      const sunZ = -110;
+      const sunZ = -220;
       sunMesh.position.set(sunX, sunY, sunZ);
       sunLight.position.set(sunX, sunY, sunZ);
 
-      // Moon opposite the Sun
       const moonX = -sunX;
       const moonY = -sunY;
-      const moonZ = 110;
+      const moonZ = 220;
       moonMesh.position.set(moonX, moonY, moonZ);
       moonLight.position.set(moonX, moonY, moonZ);
 
-      const sunElev = Math.sin(angle); // -1 (midnight) to +1 (noon)
+      const sunElev = Math.sin(angle);
       const dayFactor = THREE.MathUtils.clamp((sunElev + 0.12) / 0.55, 0, 1);
+      currentDayFactor = dayFactor;
       const twilightFactor = THREE.MathUtils.clamp(1 - Math.abs(sunElev) * 4.5, 0, 1);
 
-      // Sky & Fog color
       currentSkyColor.copy(nightSkyColor).lerp(daySkyColor, dayFactor);
       currentSkyColor.lerp(duskSkyColor, twilightFactor * 0.65);
       scene.background.copy(currentSkyColor);
       scene.fog.color.copy(currentSkyColor);
-      scene.fog.density = THREE.MathUtils.lerp(0.0085, 0.0036, dayFactor);
+      scene.fog.density = THREE.MathUtils.lerp(0.0036, 0.0017, dayFactor);
 
-      // Bright day, genuinely dark night
       sunLight.intensity = Math.max(0, sunElev) * 2.2 + twilightFactor * 0.35;
-      moonLight.intensity = sunElev < 0 ? THREE.MathUtils.clamp(-sunElev, 0, 1) * 0.26 : 0;
+      // Moon intensity bright enough to glisten on the rolling waves at night
+      moonLight.intensity = sunElev < 0.05 ? THREE.MathUtils.clamp(-sunElev + 0.05, 0, 1) * 0.85 : 0;
       hemiLight.intensity = THREE.MathUtils.lerp(0.08, 0.95, dayFactor);
       hemiLight.color.copy(nightSkyColor).lerp(daySkyColor, dayFactor);
       hemiLight.groundColor.copy(nightGroundColor).lerp(dayGroundColor, dayFactor);
 
-      // Stars fade in at night
       starMat.opacity = THREE.MathUtils.clamp((-sunElev - 0.05) * 2.2, 0, 0.95);
       stars.rotation.y += dt * 0.004;
 
-      // Visibility of sun/moon below horizon
-      sunMesh.visible = sunY > -30;
-      moonMesh.visible = moonY > -30;
+      sunMesh.visible = sunY > -40;
+      moonMesh.visible = moonY > -40;
 
       if (timeLabelEl) {
         if (sunElev > 0.2) timeLabelEl.textContent = 'Day';
@@ -490,24 +624,205 @@
     }
 
     // =========================================================================
-    // VR CONTROLLERS (Visuals + Input State)
+    // SMOOTH ARTICULATED VR HANDS + CONTROLLERS (LEFT & RIGHT)
     // =========================================================================
-    const controller0 = renderer.xr.getController(0);
-    const controller1 = renderer.xr.getController(1);
-    playerRig.add(controller0);
-    playerRig.add(controller1);
+    function createArticulatedHand(handedness) {
+      const sign = handedness === 'left' ? -1 : 1; // Mirror X for left vs right
+      const root = new THREE.Group();
 
-    // Simple sleek controller pointer indicators in VR
-    const ctrlMeshGeo = new THREE.CylinderGeometry(0.015, 0.022, 0.14, 12);
-    ctrlMeshGeo.rotateX(Math.PI / 2);
-    const ctrlMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.35, roughness: 0.4 });
-    controller0.add(new THREE.Mesh(ctrlMeshGeo, ctrlMat));
-    controller1.add(new THREE.Mesh(ctrlMeshGeo, ctrlMat));
+      // Sleek matte Quest-style controller body
+      const ctrlGroup = new THREE.Group();
+      const ctrlBodyMat = new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.55, metalness: 0.25 });
+      const ctrlAccentMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.25, roughness: 0.4 });
+      const btnMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4 });
+
+      // Handle
+      const handle = new THREE.Mesh(new THREE.CapsuleGeometry(0.017, 0.078, 8, 14), ctrlBodyMat);
+      handle.rotation.x = THREE.MathUtils.degToRad(26);
+      handle.position.set(0, -0.022, 0.012);
+      ctrlGroup.add(handle);
+
+      // Top faceplate
+      const faceplate = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.022, 0.016, 18), ctrlBodyMat);
+      faceplate.rotation.x = THREE.MathUtils.degToRad(-12);
+      faceplate.position.set(0, 0.024, -0.014);
+      ctrlGroup.add(faceplate);
+
+      // Subtle glowing tracking ring accent
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0022, 8, 24), ctrlAccentMat);
+      ring.rotation.x = Math.PI / 2 - THREE.MathUtils.degToRad(12);
+      ring.position.set(0, 0.031, -0.014);
+      ctrlGroup.add(ring);
+
+      // Face buttons (X/Y on left, A/B on right)
+      const btn1 = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.004, 12), btnMat);
+      btn1.position.set(-sign * 0.008, 0.033, -0.006);
+      ctrlGroup.add(btn1);
+
+      const btn2 = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.004, 12), btnMat);
+      btn2.position.set(-sign * 0.011, 0.032, -0.020);
+      ctrlGroup.add(btn2);
+
+      // Trigger visual
+      const triggerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.018, 0.014), ctrlBodyMat);
+      triggerMesh.position.set(0, 0.004, -0.030);
+      ctrlGroup.add(triggerMesh);
+
+      root.add(ctrlGroup);
+
+      // Smooth skin material
+      const skinMat = new THREE.MeshStandardMaterial({
+        color: 0xe8be9e,
+        roughness: 0.62,
+        metalness: 0.02
+      });
+
+      // Palm & wrist
+      const handGroup = new THREE.Group();
+      root.add(handGroup);
+
+      const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.044, 10, 16), skinMat);
+      palm.scale.set(0.72, 1.0, 1.15);
+      palm.rotation.x = THREE.MathUtils.degToRad(24);
+      palm.position.set(sign * 0.020, -0.016, 0.016);
+      handGroup.add(palm);
+
+      const wrist = new THREE.Mesh(new THREE.CapsuleGeometry(0.020, 0.036, 10, 14), skinMat);
+      wrist.scale.set(0.82, 1.0, 1.05);
+      wrist.rotation.x = THREE.MathUtils.degToRad(58);
+      wrist.position.set(sign * 0.016, -0.056, 0.056);
+      handGroup.add(wrist);
+
+      // Helper to build a smooth 3-joint finger
+      function buildFinger(radius, l1, l2, l3) {
+        const base = new THREE.Group();
+        const j1 = new THREE.Group();
+        const j2 = new THREE.Group();
+        const j3 = new THREE.Group();
+
+        const seg1 = new THREE.Mesh(new THREE.CapsuleGeometry(radius, l1, 8, 12), skinMat);
+        seg1.rotation.x = Math.PI / 2;
+        seg1.position.z = -l1 * 0.5 - radius * 0.5;
+        j1.add(seg1);
+
+        j2.position.z = -l1 - radius;
+        const seg2 = new THREE.Mesh(new THREE.CapsuleGeometry(radius * 0.92, l2, 8, 12), skinMat);
+        seg2.rotation.x = Math.PI / 2;
+        seg2.position.z = -l2 * 0.5 - radius * 0.4;
+        j2.add(seg2);
+
+        j3.position.z = -l2 - radius * 0.85;
+        const seg3 = new THREE.Mesh(new THREE.CapsuleGeometry(radius * 0.84, l3, 8, 12), skinMat);
+        seg3.rotation.x = Math.PI / 2;
+        seg3.position.z = -l3 * 0.5 - radius * 0.35;
+        j3.add(seg3);
+
+        j2.add(j3);
+        j1.add(j2);
+        base.add(j1);
+        handGroup.add(base);
+        return { base, j1, j2, j3 };
+      }
+
+      // Index finger (positioned to curl onto trigger)
+      const indexFinger = buildFinger(0.0072, 0.024, 0.018, 0.014);
+      indexFinger.base.position.set(sign * 0.021, 0.014, -0.004);
+      indexFinger.base.rotation.set(0.1, sign * 0.25, -sign * 0.22);
+
+      // Middle, Ring, Pinky fingers (loosely tucked under base of controller, tighten on Grip)
+      const middleFinger = buildFinger(0.0074, 0.026, 0.019, 0.014);
+      middleFinger.base.position.set(sign * 0.024, -0.004, 0.004);
+      middleFinger.base.rotation.set(0.32, sign * 0.38, -sign * 0.45);
+
+      const ringFinger = buildFinger(0.0068, 0.023, 0.017, 0.013);
+      ringFinger.base.position.set(sign * 0.023, -0.022, 0.014);
+      ringFinger.base.rotation.set(0.38, sign * 0.40, -sign * 0.48);
+
+      const pinkyFinger = buildFinger(0.0060, 0.018, 0.014, 0.011);
+      pinkyFinger.base.position.set(sign * 0.021, -0.038, 0.024);
+      pinkyFinger.base.rotation.set(0.42, sign * 0.42, -sign * 0.52);
+
+      // Thumb (hovers above faceplate, moves down when resting on X/Y or A/B)
+      const thumb = buildFinger(0.0082, 0.020, 0.016, 0.012);
+      thumb.base.position.set(sign * 0.015, 0.036, 0.012);
+      thumb.base.rotation.set(-0.15, sign * 0.48, sign * 0.25);
+
+      // Smooth animated state
+      const state = {
+        trigger: 0,
+        grip: 0,
+        thumbDown: 0,
+        thumbTargetBtn: 0 // -1 toward inner btn, +1 toward outer btn
+      };
+
+      function updatePose(dt, triggerVal, gripVal, thumbRestVal, thumbBtnOffset) {
+        const smooth = 1 - Math.exp(-20 * dt);
+        state.trigger = THREE.MathUtils.lerp(state.trigger, triggerVal, smooth);
+        state.grip = THREE.MathUtils.lerp(state.grip, gripVal, smooth);
+        state.thumbDown = THREE.MathUtils.lerp(state.thumbDown, thumbRestVal, smooth);
+        state.thumbTargetBtn = THREE.MathUtils.lerp(state.thumbTargetBtn, thumbBtnOffset, smooth);
+
+        // Index finger: loose curve -> tight trigger pull
+        const idxBase = 0.28 + state.trigger * 0.65;
+        indexFinger.j1.rotation.x = -idxBase * 0.45;
+        indexFinger.j2.rotation.x = -idxBase * 0.85;
+        indexFinger.j3.rotation.x = -idxBase * 0.75;
+        indexFinger.j1.rotation.y = sign * (0.35 + state.trigger * 0.35);
+
+        // Middle, Ring, Pinky: loosely tucked under base -> tightened grip
+        const gripBase = 0.42 + state.grip * 0.78;
+        const gripFingers = [middleFinger, ringFinger, pinkyFinger];
+        for (let i = 0; i < gripFingers.length; i++) {
+          const f = gripFingers[i];
+          f.j1.rotation.y = sign * (0.45 + state.grip * 0.55);
+          f.j1.rotation.x = -gripBase * 0.42;
+          f.j2.rotation.x = -gripBase * 0.88;
+          f.j3.rotation.x = -gripBase * 0.75;
+        }
+
+        // Thumb: hovers above faceplate -> moves smoothly down onto X/Y (left) or A/B (right)
+        thumb.base.position.y = 0.042 - state.thumbDown * 0.014;
+        thumb.base.rotation.x = -0.10 - state.thumbDown * 0.32;
+        thumb.base.rotation.y = sign * (0.48 + state.thumbTargetBtn * 0.14);
+        thumb.j1.rotation.x = -(0.12 + state.thumbDown * 0.38);
+        thumb.j2.rotation.x = -(0.10 + state.thumbDown * 0.45);
+      }
+
+      // Initialize in rest pose
+      updatePose(1, 0, 0, 0, 0);
+
+      return { root, updatePose };
+    }
+
+    const leftHand = createArticulatedHand('left');
+    const rightHand = createArticulatedHand('right');
+
+    const grip0 = renderer.xr.getControllerGrip(0);
+    const grip1 = renderer.xr.getControllerGrip(1);
+    playerRig.add(grip0);
+    playerRig.add(grip1);
+
+    // Attach left/right hands dynamically based on actual XR handedness
+    function bindHandToGrip(grip) {
+      grip.addEventListener('connected', (event) => {
+        const handedness = event.data?.handedness;
+        if (handedness === 'left') {
+          grip.add(leftHand.root);
+        } else if (handedness === 'right') {
+          grip.add(rightHand.root);
+        }
+      });
+      grip.addEventListener('disconnected', () => {
+        if (leftHand.root.parent === grip) grip.remove(leftHand.root);
+        if (rightHand.root.parent === grip) grip.remove(rightHand.root);
+      });
+    }
+    bindHandToGrip(grip0);
+    bindHandToGrip(grip1);
 
     // =========================================================================
     // HUD SYSTEM (Works in BOTH 3D WebXR VR & 2D Desktop)
     // =========================================================================
-    // 4 circular canvases used for both 2D HTML HUD and 3D VR HUD textures
     const minimapCanvas = document.getElementById('minimap-2d');
     const compassCanvas = document.getElementById('compass-2d');
     const joystickCanvas = document.getElementById('joystick-2d');
@@ -518,10 +833,50 @@
     const joystickCtx = joystickCanvas.getContext('2d');
     const jumpCtx = jumpCanvas.getContext('2d');
 
-    // 3D VR HUD attached to the camera
+    // Dedicated 3D VR Death Banner attached to camera
+    const deathCanvas = document.createElement('canvas');
+    deathCanvas.width = 512;
+    deathCanvas.height = 256;
+    const deathCtx = deathCanvas.getContext('2d');
+    const deathTex = new THREE.CanvasTexture(deathCanvas);
+    const vrDeathMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.95, 0.475),
+      new THREE.MeshBasicMaterial({ map: deathTex, transparent: true, depthTest: false, depthWrite: false })
+    );
+    vrDeathMesh.position.set(0, 0.02, -1.1);
+    vrDeathMesh.renderOrder = 1005;
+    vrDeathMesh.visible = false;
+
+    function drawVrDeathBanner() {
+      deathCtx.clearRect(0, 0, 512, 256);
+      deathCtx.fillStyle = 'rgba(60, 6, 6, 0.88)';
+      deathCtx.beginPath();
+      deathCtx.roundRect(16, 16, 480, 224, 24);
+      deathCtx.fill();
+      deathCtx.lineWidth = 5;
+      deathCtx.strokeStyle = '#ef4444';
+      deathCtx.stroke();
+
+      deathCtx.font = 'bold 54px sans-serif';
+      deathCtx.textAlign = 'center';
+      deathCtx.fillStyle = '#ef4444';
+      deathCtx.fillText('YOU ARE DEAD', 256, 108);
+
+      deathCtx.font = '24px sans-serif';
+      deathCtx.fillStyle = '#f8fafc';
+      deathCtx.fillText('You fell off the island cliff', 256, 158);
+
+      deathCtx.font = 'bold 22px sans-serif';
+      deathCtx.fillStyle = '#fca5a5';
+      deathCtx.fillText('Press A or Trigger to Respawn', 256, 202);
+      deathTex.needsUpdate = true;
+    }
+    drawVrDeathBanner();
+
     const vrHudGroup = new THREE.Group();
     vrHudGroup.visible = false;
     camera.add(vrHudGroup);
+    camera.add(vrDeathMesh);
 
     function createVrHudCircle(canvas, x, y, size) {
       const tex = new THREE.CanvasTexture(canvas);
@@ -545,12 +900,12 @@
     const vrJoystickTex = createVrHudCircle(joystickCanvas, -0.44, -0.28, 0.17);
     const vrJumpTex = createVrHudCircle(jumpCanvas, 0.44, -0.28, 0.17);
 
-    function drawCircleBase(ctx, borderColor = 'rgba(255,255,255,0.45)') {
+    function drawCircleBase(ctx, borderColor = 'rgba(255,255,255,0.45)', bgFill = 'rgba(8, 14, 26, 0.78)') {
       ctx.clearRect(0, 0, 256, 256);
       ctx.save();
       ctx.beginPath();
       ctx.arc(128, 128, 120, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(8, 14, 26, 0.78)';
+      ctx.fillStyle = bgFill;
       ctx.fill();
       ctx.lineWidth = 6;
       ctx.strokeStyle = borderColor;
@@ -559,54 +914,54 @@
     }
 
     function drawMinimap(px, pz, yawRad) {
-      drawCircleBase(minimapCtx, 'rgba(96, 165, 250, 0.65)');
-      const scale = 110 / WORLD_RADIUS;
+      // Ocean background inside circular map
+      drawCircleBase(minimapCtx, 'rgba(96, 165, 250, 0.65)', 'rgba(8, 34, 64, 0.90)');
+      const scale = 112 / WORLD_RADIUS;
 
-      // Subtle grid rings
-      minimapCtx.strokeStyle = 'rgba(255,255,255,0.1)';
-      minimapCtx.lineWidth = 2;
+      // Draw organic Island shape
       minimapCtx.beginPath();
-      minimapCtx.arc(128, 128, 55, 0, Math.PI * 2);
+      for (let i = 0; i < islandOutline.length; i++) {
+        const pt = islandOutline[i];
+        const mx = 128 + pt.x * scale;
+        const my = 128 + pt.z * scale;
+        if (i === 0) minimapCtx.moveTo(mx, my);
+        else minimapCtx.lineTo(mx, my);
+      }
+      minimapCtx.closePath();
+      minimapCtx.fillStyle = '#2e6f38';
+      minimapCtx.fill();
+      minimapCtx.lineWidth = 3;
+      minimapCtx.strokeStyle = '#d6c7a9'; // Cliff edge outline
       minimapCtx.stroke();
 
-      // Draw trees/rocks as tiny dots
-      for (let i = 0; i < colliders.length; i++) {
+      // Trees/rocks on island
+      for (let i = 0; i < colliders.length; i += 2) {
         const c = colliders[i];
         const mx = 128 + c.x * scale;
         const my = 128 + c.z * scale;
-        minimapCtx.fillStyle = c.type === 'tree' ? 'rgba(74, 222, 128, 0.45)' :
-                               c.type === 'rock' ? 'rgba(148, 163, 184, 0.45)' : 'rgba(163, 230, 53, 0.35)';
-        minimapCtx.fillRect(mx - 2, my - 2, 4, 4);
+        minimapCtx.fillStyle = c.type === 'tree' ? 'rgba(134, 239, 172, 0.45)' : 'rgba(203, 213, 225, 0.4)';
+        minimapCtx.fillRect(mx - 1.5, my - 1.5, 3, 3);
       }
 
-      // Outer invisible wall boundary ring
-      minimapCtx.strokeStyle = 'rgba(248, 113, 113, 0.75)';
-      minimapCtx.lineWidth = 4;
-      minimapCtx.beginPath();
-      minimapCtx.arc(128, 128, 110, 0, Math.PI * 2);
-      minimapCtx.stroke();
-
-      // Player dot + facing indicator
+      // Player dot + view cone
       const dotX = 128 + px * scale;
       const dotY = 128 + pz * scale;
 
       minimapCtx.save();
       minimapCtx.translate(dotX, dotY);
       minimapCtx.rotate(-yawRad);
-      // View cone
       minimapCtx.beginPath();
       minimapCtx.moveTo(0, 0);
-      minimapCtx.lineTo(-14, -28);
-      minimapCtx.lineTo(14, -28);
+      minimapCtx.lineTo(-13, -26);
+      minimapCtx.lineTo(13, -26);
       minimapCtx.closePath();
-      minimapCtx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+      minimapCtx.fillStyle = 'rgba(56, 189, 248, 0.4)';
       minimapCtx.fill();
       minimapCtx.restore();
 
-      // Player dot
       minimapCtx.beginPath();
-      minimapCtx.arc(dotX, dotY, 8, 0, Math.PI * 2);
-      minimapCtx.fillStyle = '#38bdf8';
+      minimapCtx.arc(dotX, dotY, 7, 0, Math.PI * 2);
+      minimapCtx.fillStyle = isDead ? '#ef4444' : '#38bdf8';
       minimapCtx.fill();
       minimapCtx.lineWidth = 3;
       minimapCtx.strokeStyle = '#ffffff';
@@ -618,12 +973,10 @@
     function drawCompass(yawRad) {
       drawCircleBase(compassCtx, 'rgba(255, 255, 255, 0.5)');
 
-      // Rotate dial opposite to player yaw so North points to true North
       compassCtx.save();
       compassCtx.translate(128, 128);
       compassCtx.rotate(yawRad);
 
-      // Tick marks
       for (let i = 0; i < 36; i++) {
         const a = (i / 36) * Math.PI * 2;
         const inner = i % 9 === 0 ? 82 : i % 3 === 0 ? 92 : 98;
@@ -635,7 +988,6 @@
         compassCtx.stroke();
       }
 
-      // Cardinal letters
       compassCtx.font = 'bold 28px sans-serif';
       compassCtx.textAlign = 'center';
       compassCtx.textBaseline = 'middle';
@@ -644,12 +996,13 @@
       compassCtx.fillText('N', 0, -64);
       compassCtx.fillStyle = '#e2e8f0';
       compassCtx.fillText('E', 64, 0);
+      compassCtx.fillStyle = '#e2e8f0';
       compassCtx.fillText('S', 0, 64);
+      compassCtx.fillStyle = '#e2e8f0';
       compassCtx.fillText('W', -64, 0);
 
       compassCtx.restore();
 
-      // Fixed top lubber triangle
       compassCtx.beginPath();
       compassCtx.moveTo(128, 14);
       compassCtx.lineTo(118, 32);
@@ -664,7 +1017,6 @@
     function drawJoystick(jx, jy) {
       drawCircleBase(joystickCtx, 'rgba(255, 255, 255, 0.45)');
 
-      // Crosshairs
       joystickCtx.strokeStyle = 'rgba(255,255,255,0.16)';
       joystickCtx.lineWidth = 3;
       joystickCtx.beginPath();
@@ -672,7 +1024,6 @@
       joystickCtx.moveTo(32, 128); joystickCtx.lineTo(224, 128);
       joystickCtx.stroke();
 
-      // Inner thumbstick knob moves with left controller joystick
       const maxOffset = 68;
       const kx = 128 + THREE.MathUtils.clamp(jx, -1, 1) * maxOffset;
       const ky = 128 + THREE.MathUtils.clamp(jy, -1, 1) * maxOffset;
@@ -700,7 +1051,6 @@
         jumpCtx.fill();
       }
 
-      // Upward jump arrow icon
       jumpCtx.strokeStyle = isJumping ? '#4ade80' : '#ffffff';
       jumpCtx.lineWidth = 10;
       jumpCtx.lineCap = 'round';
@@ -713,7 +1063,6 @@
       jumpCtx.lineTo(160, 118);
       jumpCtx.stroke();
 
-      // Label
       jumpCtx.font = 'bold 24px sans-serif';
       jumpCtx.textAlign = 'center';
       jumpCtx.fillStyle = isJumping ? '#86efac' : 'rgba(255,255,255,0.8)';
@@ -723,47 +1072,64 @@
     }
 
     // =========================================================================
-    // INPUT & PHYSICS STATE
+    // INPUT, PHYSICS & DEATH / RESPAWN
     // =========================================================================
+    const deathOverlayEl = document.getElementById('death-overlay');
+    const respawnBtn = document.getElementById('respawn-btn');
+
+    let verticalVel = 0;
+    let isGrounded = true;
+    let jumpFlash = 0;
+    let isDead = false;
+
+    function respawnPlayer() {
+      isDead = false;
+      verticalVel = 0;
+      isGrounded = true;
+      playerRig.position.set(0, getTerrainHeight(0, 0), 0);
+      playerRig.rotation.y = 0;
+      desktopYaw = 0;
+      desktopPitch = 0;
+      deathOverlayEl.classList.remove('visible');
+      vrDeathMesh.visible = false;
+    }
+    respawnPlayer();
+
+    respawnBtn.addEventListener('click', respawnPlayer);
+
     const keys = {};
     window.addEventListener('keydown', (e) => {
       keys[e.code] = true;
-      if (e.code === 'KeyQ' && !renderer.xr.isPresenting) {
-        playerRig.rotation.y += SNAP_TURN_RAD;
-      }
-      if (e.code === 'KeyE' && !renderer.xr.isPresenting) {
-        playerRig.rotation.y -= SNAP_TURN_RAD;
+      if (isDead && e.code === 'KeyR') respawnPlayer();
+      if (!isDead && !renderer.xr.isPresenting) {
+        if (e.code === 'KeyQ') playerRig.rotation.y += SNAP_TURN_RAD;
+        if (e.code === 'KeyE') playerRig.rotation.y -= SNAP_TURN_RAD;
       }
     });
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
-    // Desktop pointer lock mouse look
     renderer.domElement.addEventListener('click', () => {
-      if (!renderer.xr.isPresenting && document.pointerLockElement !== renderer.domElement) {
+      if (!renderer.xr.isPresenting && !isDead && document.pointerLockElement !== renderer.domElement) {
         renderer.domElement.requestPointerLock?.();
       }
     });
     window.addEventListener('mousemove', (e) => {
-      if (!renderer.xr.isPresenting && document.pointerLockElement === renderer.domElement) {
+      if (!renderer.xr.isPresenting && !isDead && document.pointerLockElement === renderer.domElement) {
         desktopYaw -= e.movementX * 0.0022;
         desktopPitch = THREE.MathUtils.clamp(desktopPitch - e.movementY * 0.0022, -Math.PI * 0.45, Math.PI * 0.45);
       }
     });
 
-    // Player vertical physics
-    let verticalVel = 0;
-    let isGrounded = true;
-    let jumpFlash = 0;
-
-    // Snap-turn & button edge-trigger state
     let snapTurnReady = true;
     let snapCooldown = 0;
     let prevAButtonPressed = false;
+    let prevTriggerPressed = false;
 
     function readInputs(dt) {
       let moveX = 0;
-      let moveY = 0; // -1 = forward, +1 = backward
+      let moveY = 0;
       let jumpTriggered = false;
+      let respawnTriggered = false;
 
       if (renderer.xr.isPresenting) {
         const session = renderer.xr.getSession();
@@ -772,41 +1138,59 @@
             const gp = source.gamepad;
             if (!gp) continue;
 
+            const triggerVal = gp.buttons[0] ? gp.buttons[0].value : 0;
+            const gripVal = gp.buttons[1] ? gp.buttons[1].value : 0;
+            const btn1 = gp.buttons[4]; // X (left) or A (right)
+            const btn2 = gp.buttons[5]; // Y (left) or B (right)
+            const thumbRest = (btn1?.touched || btn1?.pressed || btn2?.touched || btn2?.pressed) ? 1 : 0;
+            const thumbOffset = (btn2?.touched || btn2?.pressed) ? 1 : ((btn1?.touched || btn1?.pressed) ? -1 : 0);
+
             if (source.handedness === 'left') {
-              // Left controller joystick: movement + bottom-left HUD circle
-              const axX = gp.axes.length >= 4 ? gp.axes[2] : (gp.axes[0] ?? 0);
-              const axY = gp.axes.length >= 4 ? gp.axes[3] : (gp.axes[1] ?? 0);
-              if (Math.abs(axX) > 0.1) moveX = axX;
-              if (Math.abs(axY) > 0.1) moveY = axY;
+              leftHand.updatePose(dt, triggerVal, gripVal, thumbRest, thumbOffset);
+
+              if (!isDead) {
+                const axX = gp.axes.length >= 4 ? gp.axes[2] : (gp.axes[0] ?? 0);
+                const axY = gp.axes.length >= 4 ? gp.axes[3] : (gp.axes[1] ?? 0);
+                if (Math.abs(axX) > 0.1) moveX = axX;
+                if (Math.abs(axY) > 0.1) moveY = axY;
+              }
             }
 
             if (source.handedness === 'right') {
-              // Right controller joystick: locked 15° snap turn
-              const turnX = gp.axes.length >= 4 ? gp.axes[2] : (gp.axes[0] ?? 0);
-              if (snapCooldown > 0) snapCooldown -= dt;
+              rightHand.updatePose(dt, triggerVal, gripVal, thumbRest, thumbOffset);
 
-              if (Math.abs(turnX) > 0.62) {
-                if (snapTurnReady || snapCooldown <= 0) {
-                  playerRig.rotation.y += turnX > 0 ? -SNAP_TURN_RAD : SNAP_TURN_RAD;
-                  snapTurnReady = false;
-                  snapCooldown = 0.26;
+              if (!isDead) {
+                const turnX = gp.axes.length >= 4 ? gp.axes[2] : (gp.axes[0] ?? 0);
+                if (snapCooldown > 0) snapCooldown -= dt;
+
+                if (Math.abs(turnX) > 0.62) {
+                  if (snapTurnReady || snapCooldown <= 0) {
+                    playerRig.rotation.y += turnX > 0 ? -SNAP_TURN_RAD : SNAP_TURN_RAD;
+                    snapTurnReady = false;
+                    snapCooldown = 0.26;
+                  }
+                } else if (Math.abs(turnX) < 0.25) {
+                  snapTurnReady = true;
                 }
-              } else if (Math.abs(turnX) < 0.25) {
-                snapTurnReady = true;
               }
 
-              // Right controller A button (index 4 in xr-standard)
-              const aBtn = gp.buttons[4];
-              const aPressed = !!(aBtn && (aBtn.pressed || aBtn.value > 0.5));
+              // Right controller A button (index 4)
+              const aPressed = !!(btn1 && (btn1.pressed || btn1.value > 0.5));
               if (aPressed && !prevAButtonPressed) {
-                jumpTriggered = true;
+                if (isDead) respawnTriggered = true;
+                else jumpTriggered = true;
               }
               prevAButtonPressed = aPressed;
+
+              const trigPressed = triggerVal > 0.65;
+              if (trigPressed && !prevTriggerPressed && isDead) {
+                respawnTriggered = true;
+              }
+              prevTriggerPressed = trigPressed;
             }
           }
         }
-      } else {
-        // Desktop keyboard fallback
+      } else if (!isDead) {
         if (keys['KeyW'] || keys['ArrowUp']) moveY -= 1;
         if (keys['KeyS'] || keys['ArrowDown']) moveY += 1;
         if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
@@ -814,10 +1198,11 @@
         if (keys['Space']) jumpTriggered = true;
       }
 
+      if (respawnTriggered) respawnPlayer();
+
       return { moveX, moveY, jumpTriggered };
     }
 
-    // Reusable vectors for movement
     const forwardVec = new THREE.Vector3();
     const rightVec = new THREE.Vector3();
     const upAxis = new THREE.Vector3(0, 1, 0);
@@ -825,7 +1210,6 @@
     function updatePlayer(dt) {
       const { moveX, moveY, jumpTriggered } = readInputs(dt);
 
-      // Ensure playerRig matrixWorld is current right after any 15° snap turn
       if (!renderer.xr.isPresenting) {
         camera.position.y = EYE_HEIGHT;
         camera.rotation.order = 'YXZ';
@@ -834,82 +1218,86 @@
       }
       playerRig.updateMatrixWorld(true);
 
-      // Compute world-space horizontal forward vector from camera (includes 15° snap turns + head look!)
       camera.getWorldDirection(forwardVec);
       forwardVec.y = 0;
       if (forwardVec.lengthSq() > 1e-6) forwardVec.normalize();
       else forwardVec.set(0, 0, -1);
-
       rightVec.crossVectors(forwardVec, upAxis).normalize();
 
-      // Move in the new facing direction
-      const forwardInput = -moveY; // pushing thumbstick up (-1) = forward (+1)
-      const strafeInput = moveX;
+      if (!isDead) {
+        const forwardInput = -moveY;
+        const strafeInput = moveX;
 
-      if (Math.abs(forwardInput) > 0.01 || Math.abs(strafeInput) > 0.01) {
-        // Clamp diagonal speed to 1.0
-        const mag = Math.hypot(forwardInput, strafeInput);
-        const normF = mag > 1 ? forwardInput / mag : forwardInput;
-        const normS = mag > 1 ? strafeInput / mag : strafeInput;
+        if (Math.abs(forwardInput) > 0.01 || Math.abs(strafeInput) > 0.01) {
+          const mag = Math.hypot(forwardInput, strafeInput);
+          const normF = mag > 1 ? forwardInput / mag : forwardInput;
+          const normS = mag > 1 ? strafeInput / mag : strafeInput;
 
-        playerRig.position.x += (forwardVec.x * normF + rightVec.x * normS) * MOVE_SPEED * dt;
-        playerRig.position.z += (forwardVec.z * normF + rightVec.z * normS) * MOVE_SPEED * dt;
-      }
+          playerRig.position.x += (forwardVec.x * normF + rightVec.x * normS) * MOVE_SPEED * dt;
+          playerRig.position.z += (forwardVec.z * normF + rightVec.z * normS) * MOVE_SPEED * dt;
+        }
 
-      // Collision against trees, rocks, and plants (smooth sliding)
-      for (let i = 0; i < colliders.length; i++) {
-        const c = colliders[i];
-        const dx = playerRig.position.x - c.x;
-        const dz = playerRig.position.z - c.z;
-        const dist = Math.hypot(dx, dz);
-        const minDist = c.radius + PLAYER_RADIUS;
-        if (dist < minDist) {
-          if (dist > 1e-5) {
-            const push = (minDist - dist) / dist;
-            playerRig.position.x += dx * push;
-            playerRig.position.z += dz * push;
-          } else {
-            playerRig.position.x += minDist;
+        // Collide against trees, rocks, and plants
+        for (let i = 0; i < colliders.length; i++) {
+          const c = colliders[i];
+          const dx = playerRig.position.x - c.x;
+          const dz = playerRig.position.z - c.z;
+          const dist = Math.hypot(dx, dz);
+          const minDist = c.radius + PLAYER_RADIUS;
+          if (dist < minDist) {
+            if (dist > 1e-5) {
+              const push = (minDist - dist) / dist;
+              playerRig.position.x += dx * push;
+              playerRig.position.z += dz * push;
+            } else {
+              playerRig.position.x += minDist;
+            }
           }
         }
-      }
 
-      // Circular world boundary (invisible wall matching the minimap edge)
-      const distFromCenter = Math.hypot(playerRig.position.x, playerRig.position.z);
-      const maxR = WORLD_RADIUS - PLAYER_RADIUS;
-      if (distFromCenter > maxR) {
-        const clampRatio = maxR / distFromCenter;
-        playerRig.position.x *= clampRatio;
-        playerRig.position.z *= clampRatio;
-      }
+        // Terrain height & cliff plunge physics (no invisible wall!)
+        const groundY = getTerrainHeight(playerRig.position.x, playerRig.position.z);
 
-      // Jump & terrain height following
-      const groundY = getTerrainHeight(playerRig.position.x, playerRig.position.z);
-
-      if (jumpTriggered && isGrounded) {
-        verticalVel = JUMP_VELOCITY;
-        isGrounded = false;
-        jumpFlash = 1.0;
-      }
-
-      if (!isGrounded) {
-        verticalVel -= GRAVITY * dt;
-        playerRig.position.y += verticalVel * dt;
-        if (playerRig.position.y <= groundY) {
-          playerRig.position.y = groundY;
-          verticalVel = 0;
-          isGrounded = true;
+        if (jumpTriggered && isGrounded) {
+          verticalVel = JUMP_VELOCITY;
+          isGrounded = false;
+          jumpFlash = 1.0;
         }
-      } else {
-        playerRig.position.y = groundY;
+
+        // If we stepped off a steep cliff drop, become airborne and plunge
+        if (isGrounded && playerRig.position.y - groundY > 1.4) {
+          isGrounded = false;
+        }
+
+        if (!isGrounded) {
+          verticalVel -= GRAVITY * dt;
+          playerRig.position.y += verticalVel * dt;
+
+          // Check if we plunged into the sea / cliff bottom
+          if (playerRig.position.y <= SEA_LEVEL + 0.35 && groundY <= SEA_LEVEL + 0.5) {
+            playerRig.position.y = SEA_LEVEL + 0.25;
+            verticalVel = 0;
+            isDead = true;
+            if (renderer.xr.isPresenting) {
+              vrDeathMesh.visible = true;
+            } else {
+              document.exitPointerLock?.();
+              deathOverlayEl.classList.add('visible');
+            }
+          } else if (playerRig.position.y <= groundY) {
+            playerRig.position.y = groundY;
+            verticalVel = 0;
+            isGrounded = true;
+          }
+        } else {
+          playerRig.position.y = groundY;
+        }
       }
 
       if (jumpFlash > 0) jumpFlash = Math.max(0, jumpFlash - dt * 3.0);
 
-      // Player heading yaw for minimap & compass (0 = North / -Z)
       const headingYaw = Math.atan2(-forwardVec.x, -forwardVec.z);
 
-      // Redraw HUD canvases
       drawMinimap(playerRig.position.x, playerRig.position.z, headingYaw);
       drawCompass(headingYaw);
       drawJoystick(moveX, moveY);
@@ -963,6 +1351,7 @@
     renderer.xr.addEventListener('sessionstart', () => {
       document.body.classList.add('vr-active');
       vrHudGroup.visible = true;
+      vrDeathMesh.visible = isDead;
       camera.position.set(0, 0, 0);
       camera.rotation.set(0, 0, 0);
     });
@@ -970,6 +1359,8 @@
     renderer.xr.addEventListener('sessionend', () => {
       document.body.classList.remove('vr-active');
       vrHudGroup.visible = false;
+      vrDeathMesh.visible = false;
+      if (isDead) deathOverlayEl.classList.add('visible');
       desktopYaw = 0;
       desktopPitch = 0;
     });
@@ -984,11 +1375,14 @@
     // MAIN LOOP
     // =========================================================================
     let lastTime = performance.now();
+    let elapsedSec = 0;
     renderer.setAnimationLoop((now) => {
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
+      elapsedSec += dt;
 
       updateSunAndMoon(dt);
+      updateOcean(elapsedSec, currentDayFactor);
       updatePlayer(dt);
 
       renderer.render(scene, camera);
