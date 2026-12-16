@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Vista VR — v0.03</title>
+  <title>Vista VR — v0.04</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     html, body {
@@ -86,46 +86,6 @@
       padding: 4px 10px;
       border-radius: 8px;
     }
-
-    /* Desktop Death Overlay */
-    #death-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 30;
-      display: none;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      background: radial-gradient(circle, rgba(120, 10, 10, 0.55) 0%, rgba(15, 2, 2, 0.88) 100%);
-      backdrop-filter: blur(4px);
-    }
-    #death-overlay.visible { display: flex; }
-    body.vr-active #death-overlay { display: none !important; }
-    #death-title {
-      font-size: clamp(42px, 7vw, 84px);
-      font-weight: 800;
-      letter-spacing: 6px;
-      color: #ef4444;
-      text-shadow: 0 4px 30px rgba(239, 68, 68, 0.7);
-      margin-bottom: 14px;
-    }
-    #death-sub {
-      font-size: 16px;
-      color: rgba(255, 255, 255, 0.85);
-      margin-bottom: 22px;
-    }
-    #respawn-btn {
-      background: #ef4444;
-      color: #fff;
-      border: none;
-      padding: 12px 28px;
-      border-radius: 999px;
-      font-size: 16px;
-      font-weight: 600;
-      cursor: pointer;
-      box-shadow: 0 6px 24px rgba(239, 68, 68, 0.45);
-    }
-    #respawn-btn:hover { background: #dc2626; }
   </style>
 
   <script type="importmap">
@@ -139,7 +99,7 @@
 </head>
 <body>
   <div id="center-overlay">
-    <div id="title-pill">VISTA <span style="opacity:0.65">v0.03</span> • <span id="time-label">Day</span></div>
+    <div id="title-pill">VISTA <span style="opacity:0.65">v0.04</span> • <span id="time-label">Day</span></div>
     <button id="vr-btn">Checking WebXR...</button>
     <div id="controls-hint">Desktop: Click to look • WASD move • Q/E 15° turn • Space jump</div>
   </div>
@@ -151,12 +111,6 @@
     <canvas id="jump-2d" class="hud-circle" width="256" height="256"></canvas>
   </div>
 
-  <div id="death-overlay">
-    <div id="death-title">YOU ARE DEAD</div>
-    <div id="death-sub">You plunged off the island cliff into the sea.</div>
-    <button id="respawn-btn">Respawn on Island (R)</button>
-  </div>
-
   <script type="module">
     import * as THREE from 'three';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -164,9 +118,9 @@
     // =========================================================================
     // WORLD CONFIGURATION
     // =========================================================================
-    const WORLD_RADIUS = 500;          // 500m Island Radius
-    const SEA_LEVEL = 0;               // Ocean surface Y
-    const CLIFF_HEIGHT_BASE = 16;      // Minimum cliff elevation above sea
+    const WORLD_RADIUS = 500;          // 500m Island Radius (cliff + beach)
+    const SEA_LEVEL = 0;               // Sea level at the bottom of the cliffs / beach edge
+    const CLIFF_HEIGHT_BASE = 16;      // Island plateau elevation above sea
     const PLAYER_RADIUS = 0.45;        // Collision radius for player
     const EYE_HEIGHT = 1.65;           // Desktop camera eye height
     const PLAYER_HEIGHT = 1.75;        // Reference player height (~1.75m)
@@ -202,28 +156,31 @@
     let desktopPitch = 0;
 
     // =========================================================================
-    // ORGANIC ISLAND SHAPE & UNDULATING CLIFF TERRAIN
+    // ORGANIC ISLAND SHAPE, CLIFFS & SANDY BEACH
     // =========================================================================
+    // Cliff-edge radius at angle theta
     function getIslandRadius(theta) {
-      const r = 452
-        + 24 * Math.sin(2 * theta + 0.4)
-        + 16 * Math.cos(3 * theta - 0.9)
-        + 11 * Math.sin(5 * theta + 1.7)
-        + 6 * Math.cos(7 * theta - 0.3);
-      return Math.min(WORLD_RADIUS - 2, r);
+      const r = 428
+        + 22 * Math.sin(2 * theta + 0.4)
+        + 15 * Math.cos(3 * theta - 0.9)
+        + 10 * Math.sin(5 * theta + 1.7)
+        + 5 * Math.cos(7 * theta - 0.3);
+      return Math.min(WORLD_RADIUS - 32, r);
     }
 
-    const islandOutline = [];
+    const cliffOutline = [];
+    const beachOutline = [];
     for (let i = 0; i < 180; i++) {
       const theta = (i / 180) * Math.PI * 2;
-      const r = getIslandRadius(theta);
-      islandOutline.push({ x: Math.cos(theta) * r, z: Math.sin(theta) * r });
+      const rCliff = getIslandRadius(theta);
+      const rBeach = rCliff + 28;
+      cliffOutline.push({ x: Math.cos(theta) * rCliff, z: Math.sin(theta) * rCliff });
+      beachOutline.push({ x: Math.cos(theta) * rBeach, z: Math.sin(theta) * rBeach });
     }
 
     function getCountrysideHeight(x, z) {
       const dist = Math.hypot(x, z);
-      // Keep central clearing (~18m) gentle for campfire & cottage
-      const spawnFlatten = THREE.MathUtils.smoothstep(dist, 12, 34);
+      const spawnFlatten = THREE.MathUtils.smoothstep(dist, 14, 38);
 
       const h1 = Math.sin(x * 0.016) * Math.cos(z * 0.014) * 11.0;
       const h2 = Math.sin(x * 0.038 + 1.3) * Math.sin(z * 0.035 + 0.7) * 4.8;
@@ -235,27 +192,36 @@
     function getTerrainHeight(x, z) {
       const dist = Math.hypot(x, z);
       const theta = Math.atan2(z, x);
-      const coastR = getIslandRadius(theta);
+      const cliffR = getIslandRadius(theta);
+      const beachFootR = cliffR + 6;
+      const waterEdgeR = cliffR + 28;
       const inlandH = getCountrysideHeight(x, z);
 
-      if (dist <= coastR - 6) {
+      if (dist <= cliffR - 8) {
         return inlandH;
-      } else if (dist < coastR + 7) {
-        const t = THREE.MathUtils.smoothstep(dist, coastR - 6, coastR + 7);
-        const cliffNoise = Math.sin(theta * 36) * 0.8 + Math.cos(dist * 0.9) * 0.5;
-        return THREE.MathUtils.lerp(inlandH, -9.0, t) + cliffNoise * (1 - Math.abs(t * 2 - 1));
+      } else if (dist < beachFootR) {
+        // Steep rocky cliff face dropping down to the sandy beach (y = 2.6m)
+        const t = THREE.MathUtils.smoothstep(dist, cliffR - 8, beachFootR);
+        const cliffNoise = Math.sin(theta * 36) * 0.7 + Math.cos(dist * 0.9) * 0.45;
+        return THREE.MathUtils.lerp(inlandH, 2.6, t) + cliffNoise * (1 - Math.abs(t * 2 - 1));
+      } else if (dist < waterEdgeR) {
+        // Gentle walkable sandy beach from foot of cliffs (2.6m) down to sea level (0.0m)
+        const t = THREE.MathUtils.smoothstep(dist, beachFootR, waterEdgeR);
+        return THREE.MathUtils.lerp(2.6, SEA_LEVEL - 0.15, t);
       } else {
-        return -9.0;
+        // Shallow seabed sloping gently below sea level
+        const t = THREE.MathUtils.clamp((dist - waterEdgeR) / 22, 0, 1);
+        return THREE.MathUtils.lerp(SEA_LEVEL - 0.15, -4.5, t);
       }
     }
 
     // =========================================================================
-    // ISLAND TERRAIN MESH (500m Radius + Cliff Face)
+    // ISLAND TERRAIN MESH (Countryside + Cliff Face + Sandy Beach)
     // =========================================================================
     function buildIslandTerrain() {
-      const radialSegs = 135;
+      const radialSegs = 145;
       const angularSegs = 180;
-      const maxMeshR = WORLD_RADIUS + 22;
+      const maxMeshR = WORLD_RADIUS + 26;
 
       const positions = [];
       const colors = [];
@@ -266,7 +232,9 @@
       const cHighGrass = new THREE.Color(0x84c45c);
       const cCliffTop = new THREE.Color(0x7c7465);
       const cCliffRock = new THREE.Color(0x524c44);
-      const cSeabed = new THREE.Color(0x1f2d38);
+      const cSand = new THREE.Color(0xe6cf9a);
+      const cWetSand = new THREE.Color(0xc2a972);
+      const cSeabed = new THREE.Color(0x2a4552);
 
       const h0 = getTerrainHeight(0, 0);
       positions.push(0, h0, 0);
@@ -281,13 +249,20 @@
           const y = getTerrainHeight(x, z);
           positions.push(x, y, z);
 
-          const coastR = getIslandRadius(theta);
+          const cliffR = getIslandRadius(theta);
+          const beachFootR = cliffR + 6;
+          const waterEdgeR = cliffR + 28;
           const col = new THREE.Color();
 
-          if (radius > coastR + 4) {
+          if (radius > waterEdgeR + 4) {
             col.copy(cSeabed);
-          } else if (radius > coastR - 5) {
-            const cliffT = THREE.MathUtils.clamp((y + 6) / 22, 0, 1);
+          } else if (radius >= beachFootR - 1) {
+            // Sandy beach (dry warm sand near cliff foot -> damp sand near surf)
+            const bt = THREE.MathUtils.clamp((radius - beachFootR) / (waterEdgeR - beachFootR), 0, 1);
+            col.copy(cSand).lerp(cWetSand, bt);
+          } else if (radius > cliffR - 7) {
+            // Rocky cliff face
+            const cliffT = THREE.MathUtils.clamp((y - 2.6) / 16, 0, 1);
             col.copy(cCliffRock).lerp(cCliffTop, cliffT);
           } else {
             const t = THREE.MathUtils.clamp((y - 6) / 24, 0, 1);
@@ -336,7 +311,7 @@
     buildIslandTerrain();
 
     // =========================================================================
-    // ROLLING OCEAN WAVES & MOONLIT GLISTEN + CLIFF SURF FOAM
+    // ROLLING OCEAN WAVES & MOONLIT GLISTEN + BEACH SURF FOAM
     // =========================================================================
     const oceanGeo = new THREE.PlaneGeometry(2400, 2400, 130, 130);
     oceanGeo.rotateX(-Math.PI / 2);
@@ -355,15 +330,15 @@
     const surfPoints = [];
     for (let i = 0; i <= 180; i++) {
       const theta = ((i % 180) / 180) * Math.PI * 2;
-      const r = getIslandRadius(theta) + 1.5;
-      surfPoints.push(new THREE.Vector3(Math.cos(theta) * r, SEA_LEVEL + 0.35, Math.sin(theta) * r));
+      const r = getIslandRadius(theta) + 27.5;
+      surfPoints.push(new THREE.Vector3(Math.cos(theta) * r, SEA_LEVEL + 0.12, Math.sin(theta) * r));
     }
     const surfCurve = new THREE.CatmullRomCurve3(surfPoints, true);
-    const surfGeo = new THREE.TubeGeometry(surfCurve, 220, 3.2, 6, true);
+    const surfGeo = new THREE.TubeGeometry(surfCurve, 220, 1.8, 6, true);
     const surfMat = new THREE.MeshBasicMaterial({
       color: 0xe0f2fe,
       transparent: true,
-      opacity: 0.55
+      opacity: 0.52
     });
     const surfMesh = new THREE.Mesh(surfGeo, surfMat);
     scene.add(surfMesh);
@@ -373,24 +348,24 @@
       for (let i = 0; i < pos.count; i++) {
         const x = oceanBasePos[i * 3];
         const z = oceanBasePos[i * 3 + 2];
-        const w1 = Math.sin(x * 0.032 + timeSec * 1.45) * 0.85;
-        const w2 = Math.cos(z * 0.028 - timeSec * 1.15) * 0.65;
-        const w3 = Math.sin((x + z) * 0.055 + timeSec * 2.1) * 0.32;
+        const w1 = Math.sin(x * 0.032 + timeSec * 1.45) * 0.55;
+        const w2 = Math.cos(z * 0.028 - timeSec * 1.15) * 0.42;
+        const w3 = Math.sin((x + z) * 0.055 + timeSec * 2.1) * 0.22;
         pos.setY(i, w1 + w2 + w3);
       }
       pos.needsUpdate = true;
       oceanGeo.computeVertexNormals();
 
       oceanMat.color.setHex(0x051829).lerp(new THREE.Color(0x0f5c82), dayFactor);
-      surfMesh.position.y = SEA_LEVEL + 0.25 + Math.sin(timeSec * 1.8) * 0.45;
-      surfMat.opacity = THREE.MathUtils.lerp(0.28, 0.62, 0.5 + 0.5 * Math.sin(timeSec * 1.8));
+      surfMesh.position.y = SEA_LEVEL + 0.08 + Math.sin(timeSec * 1.8) * 0.25;
+      surfMat.opacity = THREE.MathUtils.lerp(0.25, 0.58, 0.5 + 0.5 * Math.sin(timeSec * 1.8));
     }
 
     // =========================================================================
     // OBSTACLES: ROCKS, PLANTS & OAK TREES (WITH COLLISION)
     // =========================================================================
     const colliders = [];
-    const oakPlacements = []; // { x, z, scale, rotY }
+    const oakPlacements = [];
 
     let seed = 42197;
     function rand() {
@@ -457,8 +432,8 @@
       const tryPlace = (minDistFromCenter, minSpacing, fn) => {
         for (let attempt = 0; attempt < 25; attempt++) {
           const theta = rand() * Math.PI * 2;
-          const coastR = getIslandRadius(theta) - 8;
-          const r = minDistFromCenter + Math.sqrt(rand()) * (coastR - minDistFromCenter);
+          const cliffR = getIslandRadius(theta) - 10;
+          const r = minDistFromCenter + Math.sqrt(rand()) * (cliffR - minDistFromCenter);
           const x = Math.cos(theta) * r;
           const z = Math.sin(theta) * r;
 
@@ -477,17 +452,17 @@
         }
       };
 
-      // Reserve central clearing (radius 18m) for campfire + cottage + player spawn
-      for (let i = 0; i < 420; i++) {
-        tryPlace(18, 4.2, (x, z) => {
+      // Reserve central clearing (radius 22m) for campfire + larger cottage + player spawn
+      for (let i = 0; i < 380; i++) {
+        tryPlace(22, 4.4, (x, z) => {
           const scale = 0.85 + rand() * 0.55;
           const rotY = rand() * Math.PI * 2;
           oakPlacements.push({ x, z, scale, rotY });
           colliders.push({ x, z, radius: 0.65 * scale, type: 'tree' });
         });
       }
-      for (let i = 0; i < 280; i++) tryPlace(16, 2.6, addRock);
-      for (let i = 0; i < 340; i++) tryPlace(15, 2.0, addPlant);
+      for (let i = 0; i < 260; i++) tryPlace(20, 2.6, addRock);
+      for (let i = 0; i < 320; i++) tryPlace(19, 2.0, addPlant);
     }
     scatterWorldObjects();
 
@@ -497,131 +472,149 @@
     const gltfLoader = new GLTFLoader();
     const mixers = [];
 
-    // 1. Oak Tree (Exchanged for Pine trees — InstancedMesh for Quest 3 performance)
-    gltfLoader.load('./oaktree.glb', (gltf) => {
-      const root = gltf.scene;
-      root.updateMatrixWorld(true);
+    // 1. Oak Tree (InstancedMesh with baked normalized geometry)
+    gltfLoader.load(
+      './oaktree.glb',
+      (gltf) => {
+        const root = gltf.scene;
+        root.updateMatrixWorld(true);
 
-      const box = new THREE.Box3().setFromObject(root);
-      const size = new THREE.Vector3();
-      const center = new THREE.Vector3();
-      box.getSize(size);
-      box.getCenter(center);
+        const box = new THREE.Box3().setFromObject(root);
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
 
-      // Normalize oak tree so base sits at y=0, centered on X/Z, target base height ~8.5m
-      const targetHeight = 8.5;
-      const normScale = targetHeight / Math.max(size.y, 0.001);
-      const normMatrix = new THREE.Matrix4()
-        .makeScale(normScale, normScale, normScale)
-        .multiply(new THREE.Matrix4().makeTranslation(-center.x, -box.min.y, -center.z));
+        const targetHeight = 9.0;
+        const normScale = targetHeight / Math.max(size.y, 0.001);
+        const normMatrix = new THREE.Matrix4()
+          .makeScale(normScale, normScale, normScale)
+          .multiply(new THREE.Matrix4().makeTranslation(-center.x, -box.min.y, -center.z));
 
-      const meshParts = [];
-      root.traverse((child) => {
-        if (child.isMesh) {
-          meshParts.push({
-            geometry: child.geometry,
-            material: child.material,
-            localMatrix: new THREE.Matrix4().multiplyMatrices(normMatrix, child.matrixWorld)
-          });
-        }
-      });
+        const dummy = new THREE.Object3D();
 
-      const dummy = new THREE.Object3D();
-      const instanceMat = new THREE.Matrix4();
+        root.traverse((child) => {
+          if (!child.isMesh) return;
 
-      for (const part of meshParts) {
-        const instMesh = new THREE.InstancedMesh(part.geometry, part.material, oakPlacements.length);
-        for (let i = 0; i < oakPlacements.length; i++) {
-          const p = oakPlacements[i];
-          const y = getTerrainHeight(p.x, p.z) - 0.12;
-          dummy.position.set(p.x, y, p.z);
-          dummy.rotation.set(0, p.rotY, 0);
-          dummy.scale.setScalar(p.scale);
-          dummy.updateMatrix();
-          instanceMat.multiplyMatrices(dummy.matrix, part.localMatrix);
-          instMesh.setMatrixAt(i, instanceMat);
-        }
-        instMesh.instanceMatrix.needsUpdate = true;
-        instMesh.computeBoundingSphere();
-        scene.add(instMesh);
-      }
-    });
+          // Bake normalized transform directly into cloned geometry so origin is at base (0,0,0)
+          const geom = child.geometry.clone();
+          const localMatrix = new THREE.Matrix4().multiplyMatrices(normMatrix, child.matrixWorld);
+          geom.applyMatrix4(localMatrix);
+          geom.computeBoundingSphere();
 
-    // 2. Campfire in the centre of the Map (0, 0), into the ground, looping flame + light
+          const mat = child.material.clone();
+          // Make blended leaf cards crisp & fast on Quest 3 InstancedMesh
+          if (mat.transparent) {
+            mat.alphaTest = 0.35;
+            mat.transparent = false;
+            mat.side = THREE.DoubleSide;
+          }
+
+          const instMesh = new THREE.InstancedMesh(geom, mat, oakPlacements.length);
+          instMesh.frustumCulled = false;
+
+          for (let i = 0; i < oakPlacements.length; i++) {
+            const p = oakPlacements[i];
+            const y = getTerrainHeight(p.x, p.z) - 0.15;
+            dummy.position.set(p.x, y, p.z);
+            dummy.rotation.set(0, p.rotY, 0);
+            dummy.scale.setScalar(p.scale);
+            dummy.updateMatrix();
+            instMesh.setMatrixAt(i, dummy.matrix);
+          }
+          instMesh.instanceMatrix.needsUpdate = true;
+          scene.add(instMesh);
+        });
+      },
+      undefined,
+      (err) => console.error('Failed to load oaktree.glb:', err)
+    );
+
+    // 2. Campfire in the centre of the Map (0, 0), placed into the ground, looping flame + light
     const campfirePos = { x: 0, z: 0 };
     const campfireGroundY = getTerrainHeight(campfirePos.x, campfirePos.z);
 
-    // Warm flickering fire PointLight (strong source of light in the dark)
-    const fireLight = new THREE.PointLight(0xff7b29, 8.0, 34, 1.4);
-    fireLight.position.set(campfirePos.x, campfireGroundY + 0.75, campfirePos.z);
+    const fireLight = new THREE.PointLight(0xff7b29, 8.0, 38, 1.35);
+    fireLight.position.set(campfirePos.x, campfireGroundY + 0.85, campfirePos.z);
     scene.add(fireLight);
 
-    gltfLoader.load('./campfire.glb', (gltf) => {
-      const fireRoot = gltf.scene;
-      fireRoot.updateMatrixWorld(true);
+    gltfLoader.load(
+      './campfire.glb',
+      (gltf) => {
+        const fireRoot = gltf.scene;
+        fireRoot.updateMatrixWorld(true);
 
-      const box = new THREE.Box3().setFromObject(fireRoot);
-      const size = new THREE.Vector3();
-      const center = new THREE.Vector3();
-      box.getSize(size);
-      box.getCenter(center);
+        // Measure the base 'Campfire' node so small/offset flame parts don't distort scale
+        const baseMesh = fireRoot.getObjectByName('Campfire') || fireRoot;
+        const box = new THREE.Box3().setFromObject(baseMesh);
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
 
-      // Scale to realistic campfire width (~1.7m across)
-      const maxHoriz = Math.max(size.x, size.z, 0.001);
-      const scale = 1.7 / maxHoriz;
-      fireRoot.scale.setScalar(scale);
+        const maxHoriz = Math.max(size.x, size.z, 0.001);
+        const scale = 1.8 / maxHoriz;
 
-      // Place into the ground at centre (0, 0)
-      fireRoot.position.set(
-        campfirePos.x - center.x * scale,
-        campfireGroundY - box.min.y * scale - 0.14,
-        campfirePos.z - center.z * scale
-      );
-      scene.add(fireRoot);
+        const fireWrapper = new THREE.Group();
+        fireRoot.scale.setScalar(scale);
+        fireRoot.position.set(
+          -center.x * scale,
+          -box.min.y * scale - 0.12, // Placed slightly into the ground
+          -center.z * scale
+        );
+        fireWrapper.add(fireRoot);
+        fireWrapper.position.set(campfirePos.x, campfireGroundY, campfirePos.z);
+        scene.add(fireWrapper);
 
-      // Loop all flame animation clips
-      if (gltf.animations && gltf.animations.length > 0) {
-        const mixer = new THREE.AnimationMixer(fireRoot);
-        for (const clip of gltf.animations) {
-          const action = mixer.clipAction(clip);
-          action.setLoop(THREE.LoopRepeat, Infinity);
-          action.play();
+        if (gltf.animations && gltf.animations.length > 0) {
+          const mixer = new THREE.AnimationMixer(fireRoot);
+          for (const clip of gltf.animations) {
+            const action = mixer.clipAction(clip);
+            action.setLoop(THREE.LoopRepeat, Infinity);
+            action.play();
+          }
+          mixers.push(mixer);
         }
-        mixers.push(mixer);
-      }
 
-      colliders.push({ x: campfirePos.x, z: campfirePos.z, radius: 0.95, type: 'campfire' });
-    });
+        colliders.push({ x: campfirePos.x, z: campfirePos.z, radius: 1.0, type: 'campfire' });
+      },
+      undefined,
+      (err) => console.error('Failed to load campfire.glb:', err)
+    );
 
-    // 3. Cottage nearby the campfire — double the height of the player (~3.5m)
-    const cottagePos = { x: 8.5, z: -7.5 };
-    gltfLoader.load('./cottage.glb', (gltf) => {
-      const cottage = gltf.scene;
-      cottage.updateMatrixWorld(true);
+    // 3. Cottage nearby the campfire — 3x bigger than v0.03 (~10.5m tall)
+    const cottagePos = { x: 13.5, z: -11.5 };
+    gltfLoader.load(
+      './cottage.glb',
+      (gltf) => {
+        const cottage = gltf.scene;
+        cottage.updateMatrixWorld(true);
 
-      const box = new THREE.Box3().setFromObject(cottage);
-      const size = new THREE.Vector3();
-      const center = new THREE.Vector3();
-      box.getSize(size);
-      box.getCenter(center);
+        const box = new THREE.Box3().setFromObject(cottage);
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
 
-      const targetHeight = PLAYER_HEIGHT * 2.0; // Double the height of the player (~3.5m)
-      const scale = targetHeight / Math.max(size.y, 0.001);
+        const targetHeight = PLAYER_HEIGHT * 6.0; // 3x bigger than before (~10.5m)
+        const scale = targetHeight / Math.max(size.y, 0.001);
 
-      const wrapper = new THREE.Group();
-      cottage.scale.setScalar(scale);
-      cottage.position.set(-center.x * scale, -box.min.y * scale - 0.06, -center.z * scale);
-      wrapper.add(cottage);
+        const wrapper = new THREE.Group();
+        cottage.scale.setScalar(scale);
+        cottage.position.set(-center.x * scale, -box.min.y * scale - 0.12, -center.z * scale);
+        wrapper.add(cottage);
 
-      const groundY = getTerrainHeight(cottagePos.x, cottagePos.z);
-      wrapper.position.set(cottagePos.x, groundY, cottagePos.z);
-      // Face toward the campfire at (0, 0)
-      wrapper.rotation.y = Math.atan2(-cottagePos.x, -cottagePos.z);
-      scene.add(wrapper);
+        const groundY = getTerrainHeight(cottagePos.x, cottagePos.z);
+        wrapper.position.set(cottagePos.x, groundY, cottagePos.z);
+        wrapper.rotation.y = Math.atan2(-cottagePos.x, -cottagePos.z);
+        scene.add(wrapper);
 
-      const footprintR = Math.max(size.x, size.z) * scale * 0.48;
-      colliders.push({ x: cottagePos.x, z: cottagePos.z, radius: footprintR, type: 'cottage' });
-    });
+        const footprintR = Math.max(size.x, size.z) * scale * 0.45;
+        colliders.push({ x: cottagePos.x, z: cottagePos.z, radius: footprintR, type: 'cottage' });
+      },
+      undefined,
+      (err) => console.error('Failed to load cottage.glb:', err)
+    );
 
     // =========================================================================
     // SKY: SUN, MOON, STARS & DAY/NIGHT LIGHTING CYCLE
@@ -711,12 +704,11 @@
       hemiLight.color.copy(nightSkyColor).lerp(daySkyColor, dayFactor);
       hemiLight.groundColor.copy(nightGroundColor).lerp(dayGroundColor, dayFactor);
 
-      // Flickering campfire light (brighter & warmer in the dark)
       const flicker = 0.82
         + Math.sin(elapsedSec * 14.3) * 0.12
         + Math.sin(elapsedSec * 23.7) * 0.08
         + Math.cos(elapsedSec * 37.1) * 0.05;
-      const fireBase = THREE.MathUtils.lerp(18.0, 5.0, dayFactor);
+      const fireBase = THREE.MathUtils.lerp(20.0, 5.5, dayFactor);
       fireLight.intensity = fireBase * flicker;
       fireLight.position.x = campfirePos.x + Math.sin(elapsedSec * 19.0) * 0.04;
       fireLight.position.z = campfirePos.z + Math.cos(elapsedSec * 17.0) * 0.04;
@@ -922,49 +914,9 @@
     const joystickCtx = joystickCanvas.getContext('2d');
     const jumpCtx = jumpCanvas.getContext('2d');
 
-    const deathCanvas = document.createElement('canvas');
-    deathCanvas.width = 512;
-    deathCanvas.height = 256;
-    const deathCtx = deathCanvas.getContext('2d');
-    const deathTex = new THREE.CanvasTexture(deathCanvas);
-    const vrDeathMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.95, 0.475),
-      new THREE.MeshBasicMaterial({ map: deathTex, transparent: true, depthTest: false, depthWrite: false })
-    );
-    vrDeathMesh.position.set(0, 0.02, -1.1);
-    vrDeathMesh.renderOrder = 1005;
-    vrDeathMesh.visible = false;
-
-    function drawVrDeathBanner() {
-      deathCtx.clearRect(0, 0, 512, 256);
-      deathCtx.fillStyle = 'rgba(60, 6, 6, 0.88)';
-      deathCtx.beginPath();
-      deathCtx.roundRect(16, 16, 480, 224, 24);
-      deathCtx.fill();
-      deathCtx.lineWidth = 5;
-      deathCtx.strokeStyle = '#ef4444';
-      deathCtx.stroke();
-
-      deathCtx.font = 'bold 54px sans-serif';
-      deathCtx.textAlign = 'center';
-      deathCtx.fillStyle = '#ef4444';
-      deathCtx.fillText('YOU ARE DEAD', 256, 108);
-
-      deathCtx.font = '24px sans-serif';
-      deathCtx.fillStyle = '#f8fafc';
-      deathCtx.fillText('You fell off the island cliff', 256, 158);
-
-      deathCtx.font = 'bold 22px sans-serif';
-      deathCtx.fillStyle = '#fca5a5';
-      deathCtx.fillText('Press A or Trigger to Respawn', 256, 202);
-      deathTex.needsUpdate = true;
-    }
-    drawVrDeathBanner();
-
     const vrHudGroup = new THREE.Group();
     vrHudGroup.visible = false;
     camera.add(vrHudGroup);
-    camera.add(vrDeathMesh);
 
     function createVrHudCircle(canvas, x, y, size) {
       const tex = new THREE.CanvasTexture(canvas);
@@ -1005,10 +957,23 @@
       drawCircleBase(minimapCtx, 'rgba(96, 165, 250, 0.65)', 'rgba(8, 34, 64, 0.90)');
       const scale = 112 / WORLD_RADIUS;
 
-      // Island shape
+      // Sandy beach outer ring
       minimapCtx.beginPath();
-      for (let i = 0; i < islandOutline.length; i++) {
-        const pt = islandOutline[i];
+      for (let i = 0; i < beachOutline.length; i++) {
+        const pt = beachOutline[i];
+        const mx = 128 + pt.x * scale;
+        const my = 128 + pt.z * scale;
+        if (i === 0) minimapCtx.moveTo(mx, my);
+        else minimapCtx.lineTo(mx, my);
+      }
+      minimapCtx.closePath();
+      minimapCtx.fillStyle = '#e6cf9a';
+      minimapCtx.fill();
+
+      // Green island plateau inside cliff edge
+      minimapCtx.beginPath();
+      for (let i = 0; i < cliffOutline.length; i++) {
+        const pt = cliffOutline[i];
         const mx = 128 + pt.x * scale;
         const my = 128 + pt.z * scale;
         if (i === 0) minimapCtx.moveTo(mx, my);
@@ -1017,8 +982,8 @@
       minimapCtx.closePath();
       minimapCtx.fillStyle = '#2e6f38';
       minimapCtx.fill();
-      minimapCtx.lineWidth = 3;
-      minimapCtx.strokeStyle = '#d6c7a9';
+      minimapCtx.lineWidth = 2.5;
+      minimapCtx.strokeStyle = '#7c7465';
       minimapCtx.stroke();
 
       // Trees/rocks on island
@@ -1037,7 +1002,7 @@
       minimapCtx.fill();
 
       minimapCtx.fillStyle = '#fde68a';
-      minimapCtx.fillRect(128 + cottagePos.x * scale - 3, 128 + cottagePos.z * scale - 3, 6, 6);
+      minimapCtx.fillRect(128 + cottagePos.x * scale - 4, 128 + cottagePos.z * scale - 4, 8, 8);
 
       // Player dot + view cone
       const dotX = 128 + px * scale;
@@ -1057,7 +1022,7 @@
 
       minimapCtx.beginPath();
       minimapCtx.arc(dotX, dotY, 7, 0, Math.PI * 2);
-      minimapCtx.fillStyle = isDead ? '#ef4444' : '#38bdf8';
+      minimapCtx.fillStyle = '#38bdf8';
       minimapCtx.fill();
       minimapCtx.lineWidth = 3;
       minimapCtx.strokeStyle = '#ffffff';
@@ -1168,37 +1133,19 @@
     }
 
     // =========================================================================
-    // INPUT, PHYSICS & DEATH / RESPAWN
+    // INPUT & PLAYER PHYSICS (Walk down cliffs onto sandy beach)
     // =========================================================================
-    const deathOverlayEl = document.getElementById('death-overlay');
-    const respawnBtn = document.getElementById('respawn-btn');
-
     let verticalVel = 0;
     let isGrounded = true;
     let jumpFlash = 0;
-    let isDead = false;
 
-    function respawnPlayer() {
-      isDead = false;
-      verticalVel = 0;
-      isGrounded = true;
-      // Spawn just south of the campfire looking North toward the campfire & cottage
-      playerRig.position.set(0, getTerrainHeight(0, 5.5), 5.5);
-      playerRig.rotation.y = 0;
-      desktopYaw = 0;
-      desktopPitch = 0;
-      deathOverlayEl.classList.remove('visible');
-      vrDeathMesh.visible = false;
-    }
-    respawnPlayer();
-
-    respawnBtn.addEventListener('click', respawnPlayer);
+    // Start just south of the campfire facing North toward the campfire & cottage
+    playerRig.position.set(0, getTerrainHeight(0, 6.0), 6.0);
 
     const keys = {};
     window.addEventListener('keydown', (e) => {
       keys[e.code] = true;
-      if (isDead && e.code === 'KeyR') respawnPlayer();
-      if (!isDead && !renderer.xr.isPresenting) {
+      if (!renderer.xr.isPresenting) {
         if (e.code === 'KeyQ') playerRig.rotation.y += SNAP_TURN_RAD;
         if (e.code === 'KeyE') playerRig.rotation.y -= SNAP_TURN_RAD;
       }
@@ -1206,12 +1153,12 @@
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
     renderer.domElement.addEventListener('click', () => {
-      if (!renderer.xr.isPresenting && !isDead && document.pointerLockElement !== renderer.domElement) {
+      if (!renderer.xr.isPresenting && document.pointerLockElement !== renderer.domElement) {
         renderer.domElement.requestPointerLock?.();
       }
     });
     window.addEventListener('mousemove', (e) => {
-      if (!renderer.xr.isPresenting && !isDead && document.pointerLockElement === renderer.domElement) {
+      if (!renderer.xr.isPresenting && document.pointerLockElement === renderer.domElement) {
         desktopYaw -= e.movementX * 0.0022;
         desktopPitch = THREE.MathUtils.clamp(desktopPitch - e.movementY * 0.0022, -Math.PI * 0.45, Math.PI * 0.45);
       }
@@ -1220,13 +1167,11 @@
     let snapTurnReady = true;
     let snapCooldown = 0;
     let prevAButtonPressed = false;
-    let prevTriggerPressed = false;
 
     function readInputs(dt) {
       let moveX = 0;
       let moveY = 0;
       let jumpTriggered = false;
-      let respawnTriggered = false;
 
       if (renderer.xr.isPresenting) {
         const session = renderer.xr.getSession();
@@ -1244,57 +1189,43 @@
 
             if (source.handedness === 'left') {
               leftHand.updatePose(dt, triggerVal, gripVal, thumbRest, thumbOffset);
-
-              if (!isDead) {
-                const axX = gp.axes.length >= 4 ? gp.axes[2] : (gp.axes[0] ?? 0);
-                const axY = gp.axes.length >= 4 ? gp.axes[3] : (gp.axes[1] ?? 0);
-                if (Math.abs(axX) > 0.1) moveX = axX;
-                if (Math.abs(axY) > 0.1) moveY = axY;
-              }
+              const axX = gp.axes.length >= 4 ? gp.axes[2] : (gp.axes[0] ?? 0);
+              const axY = gp.axes.length >= 4 ? gp.axes[3] : (gp.axes[1] ?? 0);
+              if (Math.abs(axX) > 0.1) moveX = axX;
+              if (Math.abs(axY) > 0.1) moveY = axY;
             }
 
             if (source.handedness === 'right') {
               rightHand.updatePose(dt, triggerVal, gripVal, thumbRest, thumbOffset);
 
-              if (!isDead) {
-                const turnX = gp.axes.length >= 4 ? gp.axes[2] : (gp.axes[0] ?? 0);
-                if (snapCooldown > 0) snapCooldown -= dt;
+              const turnX = gp.axes.length >= 4 ? gp.axes[2] : (gp.axes[0] ?? 0);
+              if (snapCooldown > 0) snapCooldown -= dt;
 
-                if (Math.abs(turnX) > 0.62) {
-                  if (snapTurnReady || snapCooldown <= 0) {
-                    playerRig.rotation.y += turnX > 0 ? -SNAP_TURN_RAD : SNAP_TURN_RAD;
-                    snapTurnReady = false;
-                    snapCooldown = 0.26;
-                  }
-                } else if (Math.abs(turnX) < 0.25) {
-                  snapTurnReady = true;
+              if (Math.abs(turnX) > 0.62) {
+                if (snapTurnReady || snapCooldown <= 0) {
+                  playerRig.rotation.y += turnX > 0 ? -SNAP_TURN_RAD : SNAP_TURN_RAD;
+                  snapTurnReady = false;
+                  snapCooldown = 0.26;
                 }
+              } else if (Math.abs(turnX) < 0.25) {
+                snapTurnReady = true;
               }
 
               const aPressed = !!(btn1 && (btn1.pressed || btn1.value > 0.5));
               if (aPressed && !prevAButtonPressed) {
-                if (isDead) respawnTriggered = true;
-                else jumpTriggered = true;
+                jumpTriggered = true;
               }
               prevAButtonPressed = aPressed;
-
-              const trigPressed = triggerVal > 0.65;
-              if (trigPressed && !prevTriggerPressed && isDead) {
-                respawnTriggered = true;
-              }
-              prevTriggerPressed = trigPressed;
             }
           }
         }
-      } else if (!isDead) {
+      } else {
         if (keys['KeyW'] || keys['ArrowUp']) moveY -= 1;
         if (keys['KeyS'] || keys['ArrowDown']) moveY += 1;
         if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
         if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
         if (keys['Space']) jumpTriggered = true;
       }
-
-      if (respawnTriggered) respawnPlayer();
 
       return { moveX, moveY, jumpTriggered };
     }
@@ -1320,70 +1251,67 @@
       else forwardVec.set(0, 0, -1);
       rightVec.crossVectors(forwardVec, upAxis).normalize();
 
-      if (!isDead) {
-        const forwardInput = -moveY;
-        const strafeInput = moveX;
+      const forwardInput = -moveY;
+      const strafeInput = moveX;
 
-        if (Math.abs(forwardInput) > 0.01 || Math.abs(strafeInput) > 0.01) {
-          const mag = Math.hypot(forwardInput, strafeInput);
-          const normF = mag > 1 ? forwardInput / mag : forwardInput;
-          const normS = mag > 1 ? strafeInput / mag : strafeInput;
+      if (Math.abs(forwardInput) > 0.01 || Math.abs(strafeInput) > 0.01) {
+        const mag = Math.hypot(forwardInput, strafeInput);
+        const normF = mag > 1 ? forwardInput / mag : forwardInput;
+        const normS = mag > 1 ? strafeInput / mag : strafeInput;
 
-          playerRig.position.x += (forwardVec.x * normF + rightVec.x * normS) * MOVE_SPEED * dt;
-          playerRig.position.z += (forwardVec.z * normF + rightVec.z * normS) * MOVE_SPEED * dt;
-        }
+        playerRig.position.x += (forwardVec.x * normF + rightVec.x * normS) * MOVE_SPEED * dt;
+        playerRig.position.z += (forwardVec.z * normF + rightVec.z * normS) * MOVE_SPEED * dt;
+      }
 
-        for (let i = 0; i < colliders.length; i++) {
-          const c = colliders[i];
-          const dx = playerRig.position.x - c.x;
-          const dz = playerRig.position.z - c.z;
-          const dist = Math.hypot(dx, dz);
-          const minDist = c.radius + PLAYER_RADIUS;
-          if (dist < minDist) {
-            if (dist > 1e-5) {
-              const push = (minDist - dist) / dist;
-              playerRig.position.x += dx * push;
-              playerRig.position.z += dz * push;
-            } else {
-              playerRig.position.x += minDist;
-            }
+      // Collide against oak trees, rocks, plants, campfire & cottage
+      for (let i = 0; i < colliders.length; i++) {
+        const c = colliders[i];
+        const dx = playerRig.position.x - c.x;
+        const dz = playerRig.position.z - c.z;
+        const dist = Math.hypot(dx, dz);
+        const minDist = c.radius + PLAYER_RADIUS;
+        if (dist < minDist) {
+          if (dist > 1e-5) {
+            const push = (minDist - dist) / dist;
+            playerRig.position.x += dx * push;
+            playerRig.position.z += dz * push;
+          } else {
+            playerRig.position.x += minDist;
           }
         }
+      }
 
-        const groundY = getTerrainHeight(playerRig.position.x, playerRig.position.z);
+      // Keep player within the outer beach/shallow water perimeter (500m)
+      const distFromCenter = Math.hypot(playerRig.position.x, playerRig.position.z);
+      const maxR = WORLD_RADIUS - PLAYER_RADIUS;
+      if (distFromCenter > maxR) {
+        const clampRatio = maxR / distFromCenter;
+        playerRig.position.x *= clampRatio;
+        playerRig.position.z *= clampRatio;
+      }
 
-        if (jumpTriggered && isGrounded) {
-          verticalVel = JUMP_VELOCITY;
-          isGrounded = false;
-          jumpFlash = 1.0;
-        }
+      const groundY = getTerrainHeight(playerRig.position.x, playerRig.position.z);
 
-        if (isGrounded && playerRig.position.y - groundY > 1.4) {
-          isGrounded = false;
-        }
+      if (jumpTriggered && isGrounded) {
+        verticalVel = JUMP_VELOCITY;
+        isGrounded = false;
+        jumpFlash = 1.0;
+      }
 
-        if (!isGrounded) {
-          verticalVel -= GRAVITY * dt;
-          playerRig.position.y += verticalVel * dt;
+      if (isGrounded && playerRig.position.y - groundY > 1.4) {
+        isGrounded = false;
+      }
 
-          if (playerRig.position.y <= SEA_LEVEL + 0.35 && groundY <= SEA_LEVEL + 0.5) {
-            playerRig.position.y = SEA_LEVEL + 0.25;
-            verticalVel = 0;
-            isDead = true;
-            if (renderer.xr.isPresenting) {
-              vrDeathMesh.visible = true;
-            } else {
-              document.exitPointerLock?.();
-              deathOverlayEl.classList.add('visible');
-            }
-          } else if (playerRig.position.y <= groundY) {
-            playerRig.position.y = groundY;
-            verticalVel = 0;
-            isGrounded = true;
-          }
-        } else {
+      if (!isGrounded) {
+        verticalVel -= GRAVITY * dt;
+        playerRig.position.y += verticalVel * dt;
+        if (playerRig.position.y <= groundY) {
           playerRig.position.y = groundY;
+          verticalVel = 0;
+          isGrounded = true;
         }
+      } else {
+        playerRig.position.y = groundY;
       }
 
       if (jumpFlash > 0) jumpFlash = Math.max(0, jumpFlash - dt * 3.0);
@@ -1443,7 +1371,6 @@
     renderer.xr.addEventListener('sessionstart', () => {
       document.body.classList.add('vr-active');
       vrHudGroup.visible = true;
-      vrDeathMesh.visible = isDead;
       camera.position.set(0, 0, 0);
       camera.rotation.set(0, 0, 0);
     });
@@ -1451,8 +1378,6 @@
     renderer.xr.addEventListener('sessionend', () => {
       document.body.classList.remove('vr-active');
       vrHudGroup.visible = false;
-      vrDeathMesh.visible = false;
-      if (isDead) deathOverlayEl.classList.add('visible');
       desktopYaw = 0;
       desktopPitch = 0;
     });
