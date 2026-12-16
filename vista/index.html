@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Vista VR — v0.05</title>
+  <title>Vista VR — v0.06</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     html, body {
@@ -108,7 +108,7 @@
 </head>
 <body>
   <div id="center-overlay">
-    <div id="title-pill">VISTA <span style="opacity:0.65">v0.05</span> • <span id="time-label">Day</span></div>
+    <div id="title-pill">VISTA <span style="opacity:0.65">v0.06</span> • <span id="time-label">Day</span></div>
     <div id="asset-status"></div>
     <button id="vr-btn">Checking WebXR...</button>
     <div id="controls-hint">Desktop: Click to look • WASD move • Q/E 15° turn • Space jump</div>
@@ -144,9 +144,26 @@
     const assetErrors = [];
     function reportAssetError(name, err) {
       console.error(`Asset error (${name}):`, err);
-      assetErrors.push(`${name}: ${err?.message || err?.status || 'load failed'}`);
+      const stackLine = err?.stack ? ` (${err.stack.split('\n')[1]?.trim() || ''})` : '';
+      assetErrors.push(`${name}: ${err?.message || err?.status || 'load failed'}${stackLine}`);
       assetStatusEl.textContent = assetErrors.join(' | ');
       assetStatusEl.style.display = 'block';
+    }
+
+    async function loadGLTFNoCache(url, onLoad, name) {
+      try {
+        const res = await fetch(url, { cache: 'reload' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const buf = await res.arrayBuffer();
+        const magic = new TextDecoder().decode(new Uint8Array(buf, 0, Math.min(4, buf.byteLength)));
+        if (magic !== 'glTF') {
+          const preview = new TextDecoder().decode(new Uint8Array(buf, 0, Math.min(80, buf.byteLength)));
+          throw new Error(`Not GLB (${buf.byteLength}B): ${preview}`);
+        }
+        gltfLoader.parse(buf, './', onLoad, (err) => reportAssetError(name, err));
+      } catch (err) {
+        reportAssetError(name, err);
+      }
     }
 
     // =========================================================================
@@ -485,7 +502,7 @@
     const mixers = [];
 
     // 1. Oak Tree
-    gltfLoader.load(
+    loadGLTFNoCache(
       './oaktree.glb',
       (gltf) => {
         try {
@@ -540,8 +557,7 @@
           reportAssetError('oaktree.glb', err);
         }
       },
-      undefined,
-      (err) => reportAssetError('oaktree.glb', err)
+      'oaktree.glb'
     );
 
     // 2. Campfire in the centre of the Map (0, 0), placed into the ground, looping flame + light
@@ -552,7 +568,7 @@
     fireLight.position.set(campfirePos.x, campfireGroundY + 0.85, campfirePos.z);
     scene.add(fireLight);
 
-    gltfLoader.load(
+    loadGLTFNoCache(
       './campfire.glb',
       (gltf) => {
         try {
@@ -608,8 +624,7 @@
           reportAssetError('campfire.glb', err);
         }
       },
-      undefined,
-      (err) => reportAssetError('campfire.glb', err)
+      'campfire.glb'
     );
 
     // 3. Cottage nearby the campfire — 3x bigger than v0.03 (~10.5m tall)
