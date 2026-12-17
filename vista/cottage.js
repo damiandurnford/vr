@@ -7,16 +7,24 @@ let cottageInteriorBounds = null;
 let fireplaceLight = null;
 let doorPivot = null;
 let doorAngle = 0;
+let wasInsideCottage = false;
 
 export function updateCottageDoor(dt, playerRig) {
   if (!doorPivot || !cottageInteriorBounds) return;
   const sb = cottageInteriorBounds;
-  // World position of the doorway center
-  const dwx = sb.cx + (sb.doorX * sb.cos + sb.halfD * sb.sin);
-  const dwz = sb.cz + (-sb.doorX * sb.sin + sb.halfD * sb.cos);
-  const dist = Math.hypot(playerRig.position.x - dwx, playerRig.position.z - dwz);
-  const target = dist < 4.2 ? 1.65 : 0.0; // swing outwards (~95 deg) when approaching
-  doorAngle += (target - doorAngle) * (1 - Math.exp(-5.0 * dt));
+  const dx = playerRig.position.x - sb.cx;
+  const dz = playerRig.position.z - sb.cz;
+  const lx = dx * sb.cos - dz * sb.sin;
+  const lz = dx * sb.sin + dz * sb.cos;
+  const dist = Math.hypot(lx - sb.doorX, lz - sb.halfD);
+
+  // Player-pushed outward swing: negative Y rotation swings (+X panel) strictly OUTWARD (+Z)
+  let target = 0.0;
+  if (dist < 3.9 && Math.abs(lx - sb.doorX) < sb.doorWalkHalfW + 1.4) {
+    const pushFactor = THREE.MathUtils.clamp((3.9 - dist) / 2.2, 0, 1);
+    target = -1.72 * pushFactor; // max ~98 deg outward, never swings inward
+  }
+  doorAngle += (target - doorAngle) * (1 - Math.exp(-6.5 * dt));
   doorPivot.rotation.y = doorAngle;
 }
 
@@ -26,18 +34,20 @@ export function updateCottageFireplace(elapsedSec) {
   }
 }
 
-function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY) {
+function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottageMesh) {
   const group = new THREE.Group();
-  const posX = cottagePos.x;
-  const posZ = cottagePos.z;
-  const groundY = getTerrainHeight(posX, posZ);
+  // Shift interior slightly forward (+Z local) so front wall sits flush behind cottage.glb's front arch with no gap
+  const zOffset = cD * 0.085;
+  const posX = cottagePos.x + Math.sin(rotY) * zOffset;
+  const posZ = cottagePos.z + Math.cos(rotY) * zOffset;
+  const groundY = getTerrainHeight(cottagePos.x, cottagePos.z);
 
   group.position.set(posX, groundY, posZ);
   group.rotation.y = rotY;
 
-  // Paper-thin walls (4cm); tighter front-to-back depth so nothing pokes out of cottage.glb
+  // Paper-thin walls (4cm); compact depth keeps back wall safely inside cottage.glb's curved rear
   const inW = cW * 0.66;
-  const inD = cD * 0.44;
+  const inD = cD * 0.46;
   const halfW = inW * 0.5;
   const halfD = inD * 0.5;
   const wallT = 0.04; // paper-thin walls
@@ -496,6 +506,70 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY) {
   group.add(upperLight);
 
   scene.add(group);
+  group.updateMatrixWorld(true);
+
+  // Mask cottage.glb's baked-in front door inside our oval doorway cutout (zero CPU cost per frame)
+  if (cottageMesh) {
+    cottageMesh.updateMatrixWorld(true);
+    const invGroup = new THREE.Matrix4().copy(group.matrixWorld).invert();
+    const uDoorCenter = new THREE.Vector2(doorX, floorY + doorArchOffset);
+    const uDoorRadii = new THREE.Vector2(doorRx * 0.99, doorRy * 0.99);
+    const uDoorMinZ = halfD - 0.65;
+    const uDoorMaxZ = halfD + 1.15;
+
+    cottageMesh.traverse((child) => {
+      if (!child.isMesh || !child.material) return;
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      mats.forEach((mat) => {
+        mat.onBeforeCompile = (shader) => {
+          shader.uniforms.uDoorInvGroup = { value: invGroup };
+          shader.uniforms.uDoorCenter = { value: uDoorCenter };
+          shader.uniforms.uDoorRadii = { value: uDoorRadii };
+          shader.uniforms.uDoorFloorY = { value: floorY - 0.04 };
+          shader.uniforms.uDoorMinZ = { value: uDoorMinZ };
+          shader.uniforms.uDoorMaxZ = { value: uDoorMaxZ };
+
+          shader.vertexShader = shader.vertexShader
+            .replace(
+              '#include <common>',
+              `#include <common>
+              uniform mat4 uDoorInvGroup;
+              varying vec3 vDoorSpacePos;`
+            )
+            .replace(
+              '#include <begin_vertex>',
+              `#include <begin_vertex>
+              vec4 _dWorld = modelMatrix * vec4(transformed, 1.0);
+              vDoorSpacePos = (uDoorInvGroup * _dWorld).xyz;`
+            );
+
+          shader.fragmentShader = shader.fragmentShader
+            .replace(
+              '#include <common>',
+              `#include <common>
+              uniform vec2 uDoorCenter;
+              uniform vec2 uDoorRadii;
+              uniform float uDoorFloorY;
+              uniform float uDoorMinZ;
+              uniform float uDoorMaxZ;
+              varying vec3 vDoorSpacePos;`
+            )
+            .replace(
+              'void main() {',
+              `void main() {
+                vec2 _dRel = (vDoorSpacePos.xy - uDoorCenter) / uDoorRadii;
+                if (dot(_dRel, _dRel) < 1.0 && vDoorSpacePos.y > uDoorFloorY && vDoorSpacePos.z > uDoorMinZ && vDoorSpacePos.z < uDoorMaxZ) {
+                  discard;
+                }`
+            );
+        };
+        mat.customProgramCacheKey = () => 'vista-cottage-door-mask-v21';
+        mat.needsUpdate = true;
+      });
+    });
+  }
+
+  wasInsideCottage = false;
 
   // Cache fast O(1) collision & stair/floor data (zero per-frame raycasts)
   cottageInteriorBounds = {
@@ -519,7 +593,7 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY) {
     stairEndX,
     eaveLimitX: Math.max(1.25, halfW * 0.58), // invisible upper-floor walls under the sloped eaves
     extHalfW: cW * 0.46, // outer collision reaching cottage.glb exterior edge
-    extHalfD: cD * 0.44
+    extHalfD: cD * 0.40
   };
 }
 
@@ -557,7 +631,7 @@ export function loadCottage(scene, gltfLoader, getTerrainHeight, PLAYER_HEIGHT, 
         const cD = size.z * scale;
         const cH = targetHeight;
 
-        buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY);
+        buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage);
       } catch (err) {
         reportAssetError('cottage.glb', err);
       }
@@ -592,26 +666,28 @@ export function applyCottagePhysics(playerRig, getTerrainHeight, PLAYER_RADIUS, 
   // Exterior collision reaches out to cottage.glb's outer walls so head can't clip into them
   const outerX = sb.extHalfW + wallPad;
   const outerZ = sb.extHalfD + wallPad;
-  const insideFootprint = Math.abs(lx) < sb.halfW && Math.abs(lz) < sb.halfD;
+  // Latch inside/outside strictly through the open doorway corridor so players can NEVER clip out a wall
+  if (inDoorCorridor) {
+    if (lz < sb.halfD - 0.12) wasInsideCottage = true;
+    else if (lz > sb.halfD + 0.18) wasInsideCottage = false;
+  }
 
-  if (!inDoorCorridor) {
-    if (insideFootprint) {
-      if (lx > innerX) lx = innerX;
-      if (lx < -innerX) lx = -innerX;
-      if (lz < -innerZ) lz = -innerZ;
-      if (lz > innerZ) lz = innerZ;
-    } else if (Math.abs(lx) < outerX && Math.abs(lz) < outerZ) {
-      const penX = outerX - Math.abs(lx);
-      const penZ = outerZ - Math.abs(lz);
-      if (penX < penZ) lx = lx >= 0 ? outerX : -outerX;
-      else lz = lz >= 0 ? outerZ : -outerZ;
-    }
+  if (wasInsideCottage) {
+    if (lx > innerX) lx = innerX;
+    if (lx < -innerX) lx = -innerX;
+    if (lz < -innerZ) lz = -innerZ;
+    if (lz > innerZ && !inDoorCorridor) lz = innerZ;
+  } else if (!inDoorCorridor && Math.abs(lx) < outerX && Math.abs(lz) < outerZ) {
+    const penX = outerX - Math.abs(lx);
+    const penZ = outerZ - Math.abs(lz);
+    if (penX < penZ) lx = lx >= 0 ? outerX : -outerX;
+    else lz = lz >= 0 ? outerZ : -outerZ;
   }
 
   playerRig.position.x = sb.cx + (lx * sb.cos + lz * sb.sin);
   playerRig.position.z = sb.cz + (-lx * sb.sin + lz * sb.cos);
 
-  const insideNow = Math.abs(lx) < sb.halfW + 0.05 && Math.abs(lz) < sb.halfD + 0.05;
+  const insideNow = wasInsideCottage || (inDoorCorridor && lz < sb.halfD + 0.05);
   const inFrontSteps = Math.abs(lx - sb.doorX) < sb.stepW * 0.55 && lz >= sb.halfD - 0.25 && lz <= sb.halfD + sb.stepDepth * 3 + 0.25;
 
   if (inFrontSteps && !isUpstairs) {
