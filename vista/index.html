@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Vista VR — v0.12</title>
+  <title>Vista VR — v0.13</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     html, body {
@@ -133,7 +133,7 @@
 </head>
 <body>
   <div id="center-overlay">
-    <div id="title-pill">VISTA <span style="opacity:0.65">v0.12</span> • <span id="time-label">Day</span></div>
+    <div id="title-pill">VISTA <span style="opacity:0.65">v0.13</span> • <span id="time-label">Day</span></div>
     <div id="asset-status"></div>
     <div class="overlay-btns">
       <button id="vr-btn">Checking WebXR...</button>
@@ -1110,17 +1110,10 @@
       'campfire.glb'
     );
 
-    // 3. Cottage closer to the campfire on flat ground — mesh-accurate stairs & walls
+    // 3. Cottage closer to the campfire on flat ground — fast O(1) bounding-box collider (no per-frame raycasts)
     const cottagePos = { x: 8.5, z: -7.5 };
     let cottageWrapper = null;
-    const cottageRaycaster = new THREE.Raycaster();
-    const cottageRayOrigin = new THREE.Vector3();
-    const cottageDownDir = new THREE.Vector3(0, -1, 0);
-    const cottageRadialDirs = [];
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      cottageRadialDirs.push(new THREE.Vector3(Math.cos(a), 0, Math.sin(a)));
-    }
+    let cottageBounds = null;
     gltfLoader.load(
       './cottage.glb',
       (gltf) => {
@@ -1143,11 +1136,24 @@
           wrapper.add(cottage);
 
           const groundY = getTerrainHeight(cottagePos.x, cottagePos.z);
+          const rotY = Math.atan2(-cottagePos.x, -cottagePos.z);
           wrapper.position.set(cottagePos.x, groundY, cottagePos.z);
-          wrapper.rotation.y = Math.atan2(-cottagePos.x, -cottagePos.z);
+          wrapper.rotation.y = rotY;
           scene.add(wrapper);
           wrapper.updateMatrixWorld(true);
           cottageWrapper = wrapper;
+
+          // Cache lightweight horizontal wall footprint once at load (eliminates Quest 3 lag)
+          cottageBounds = {
+            cx: cottagePos.x,
+            cz: cottagePos.z,
+            cos: Math.cos(-rotY),
+            sin: Math.sin(-rotY),
+            cosInv: Math.cos(rotY),
+            sinInv: Math.sin(rotY),
+            halfX: (size.x * scale) * 0.38,
+            halfZ: (size.z * scale) * 0.38
+          };
         } catch (err) {
           reportAssetError('cottage.glb', err);
         }
@@ -1426,7 +1432,7 @@
       }
 
       updatePose(1, 0, 0, 0, 0, 0, 0, 0, 0);
-      return { root, updatePose };
+      return { root, palm, updatePose };
     }
 
     const leftHand = createArticulatedHand('left');
@@ -1485,10 +1491,34 @@
       return tex;
     }
 
-    const vrMinimapTex = createVrHudCircle(minimapCanvas, -0.44, 0.30, 0.20);
-    const vrCompassTex = createVrHudCircle(compassCanvas, 0.44, 0.30, 0.17);
-    const vrJoystickTex = createVrHudCircle(joystickCanvas, -0.44, -0.28, 0.17);
-    const vrJumpTex = createVrHudCircle(jumpCanvas, 0.44, -0.28, 0.17);
+    const vrMinimapTex = new THREE.CanvasTexture(minimapCanvas);
+    vrMinimapTex.minFilter = THREE.LinearFilter;
+    vrMinimapTex.magFilter = THREE.LinearFilter;
+
+    const vrCompassTex = new THREE.CanvasTexture(compassCanvas);
+    vrCompassTex.minFilter = THREE.LinearFilter;
+    vrCompassTex.magFilter = THREE.LinearFilter;
+
+    // Diegetic back-of-hand dials (visible only in VR mode)
+    const handDialGeo = new THREE.CircleGeometry(0.027, 32);
+
+    const leftHandDial = new THREE.Mesh(
+      handDialGeo,
+      new THREE.MeshBasicMaterial({ map: vrMinimapTex, transparent: true })
+    );
+    leftHandDial.position.set(-0.0117, 0, 0);
+    leftHandDial.rotation.y = -Math.PI / 2;
+    leftHandDial.visible = false;
+    leftHand.palm.add(leftHandDial);
+
+    const rightHandDial = new THREE.Mesh(
+      handDialGeo,
+      new THREE.MeshBasicMaterial({ map: vrCompassTex, transparent: true })
+    );
+    rightHandDial.position.set(0.0117, 0, 0);
+    rightHandDial.rotation.y = Math.PI / 2;
+    rightHandDial.visible = false;
+    rightHand.palm.add(rightHandDial);
 
     function drawCircleBase(ctx, borderColor = 'rgba(255,255,255,0.45)', bgFill = 'rgba(8, 14, 26, 0.78)') {
       ctx.clearRect(0, 0, 256, 256);
@@ -1888,53 +1918,28 @@
       }
 
       const vrSeatedOffset = (isSeated && renderer.xr.isPresenting) ? SEATED_VR_OFFSET : 0;
-      let baseTerrainY = getTerrainHeight(playerRig.position.x, playerRig.position.z);
-      let walkY = baseTerrainY;
 
-      if (cottageWrapper && Math.hypot(playerRig.position.x - cottagePos.x, playerRig.position.z - cottagePos.z) < 12) {
-        const currentFeetY = playerRig.position.y - vrSeatedOffset;
-        cottageRayOrigin.set(playerRig.position.x, Math.max(baseTerrainY, currentFeetY) + 0.72, playerRig.position.z);
-        cottageRaycaster.set(cottageRayOrigin, cottageDownDir);
-        cottageRaycaster.near = 0;
-        cottageRaycaster.far = 1.8;
-        const stepHits = cottageRaycaster.intersectObject(cottageWrapper, true);
-        if (stepHits.length > 0 && stepHits[0].point.y <= baseTerrainY + 0.85) {
-          walkY = Math.max(baseTerrainY, stepHits[0].point.y);
-        }
-
-        const wallCheckDist = PLAYER_RADIUS + 0.08;
-        for (let h = 0; h < 2; h++) {
-          const rayY = walkY + (h === 0 ? 1.08 : 1.55);
-          for (let d = 0; d < cottageRadialDirs.length; d++) {
-            const dir = cottageRadialDirs[d];
-            cottageRayOrigin.set(playerRig.position.x, rayY, playerRig.position.z);
-            cottageRaycaster.set(cottageRayOrigin, dir);
-            cottageRaycaster.near = 0;
-            cottageRaycaster.far = wallCheckDist;
-            const wallHits = cottageRaycaster.intersectObject(cottageWrapper, true);
-            if (wallHits.length > 0) {
-              const push = wallCheckDist - wallHits[0].distance;
-              if (push > 0) {
-                playerRig.position.x -= dir.x * push;
-                playerRig.position.z -= dir.z * push;
-              }
-            }
-          }
-        }
-
-        baseTerrainY = getTerrainHeight(playerRig.position.x, playerRig.position.z);
-        walkY = baseTerrainY;
-        cottageRayOrigin.set(playerRig.position.x, Math.max(baseTerrainY, currentFeetY) + 0.72, playerRig.position.z);
-        cottageRaycaster.set(cottageRayOrigin, cottageDownDir);
-        cottageRaycaster.near = 0;
-        cottageRaycaster.far = 1.8;
-        const finalStepHits = cottageRaycaster.intersectObject(cottageWrapper, true);
-        if (finalStepHits.length > 0 && finalStepHits[0].point.y <= baseTerrainY + 0.85) {
-          walkY = Math.max(baseTerrainY, finalStepHits[0].point.y);
+      // Fast O(1) oriented bounding-box push-out for cottage walls (replaces expensive 18x per-frame raycasts)
+      if (cottageBounds) {
+        const dx = playerRig.position.x - cottageBounds.cx;
+        const dz = playerRig.position.z - cottageBounds.cz;
+        const lx = dx * cottageBounds.cos - dz * cottageBounds.sin;
+        const lz = dx * cottageBounds.sin + dz * cottageBounds.cos;
+        const limX = cottageBounds.halfX + PLAYER_RADIUS;
+        const limZ = cottageBounds.halfZ + PLAYER_RADIUS;
+        if (Math.abs(lx) < limX && Math.abs(lz) < limZ) {
+          const penX = limX - Math.abs(lx);
+          const penZ = limZ - Math.abs(lz);
+          let nlx = lx;
+          let nlz = lz;
+          if (penX < penZ) nlx = lx >= 0 ? limX : -limX;
+          else nlz = lz >= 0 ? limZ : -limZ;
+          playerRig.position.x = cottageBounds.cx + (nlx * cottageBounds.cosInv - nlz * cottageBounds.sinInv);
+          playerRig.position.z = cottageBounds.cz + (nlx * cottageBounds.sinInv + nlz * cottageBounds.cosInv);
         }
       }
 
-      const groundY = walkY + vrSeatedOffset;
+      const groundY = getTerrainHeight(playerRig.position.x, playerRig.position.z) + vrSeatedOffset;
 
       if (isUnderwater) {
         if (swimUpHeld) {
@@ -1988,14 +1993,13 @@
 
       drawMinimap(playerRig.position.x, playerRig.position.z, headingYaw);
       drawCompass(headingYaw);
-      drawJoystick(moveX, moveY);
-      drawJumpCircle(!isGrounded, jumpFlash);
 
       if (renderer.xr.isPresenting) {
         vrMinimapTex.needsUpdate = true;
         vrCompassTex.needsUpdate = true;
-        vrJoystickTex.needsUpdate = true;
-        vrJumpTex.needsUpdate = true;
+      } else {
+        drawJoystick(moveX, moveY);
+        drawJumpCircle(!isGrounded, jumpFlash);
       }
     }
 
@@ -2038,7 +2042,9 @@
 
     renderer.xr.addEventListener('sessionstart', () => {
       document.body.classList.add('vr-active');
-      vrHudGroup.visible = true;
+      vrHudGroup.visible = false;
+      leftHandDial.visible = true;
+      rightHandDial.visible = true;
       camera.position.set(0, 0, 0);
       camera.rotation.set(0, 0, 0);
     });
@@ -2046,6 +2052,8 @@
     renderer.xr.addEventListener('sessionend', () => {
       document.body.classList.remove('vr-active');
       vrHudGroup.visible = false;
+      leftHandDial.visible = false;
+      rightHandDial.visible = false;
       desktopYaw = 0;
       desktopPitch = 0;
     });
