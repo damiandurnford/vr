@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Vista VR — v0.13</title>
+  <title>Vista VR — v0.14</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     html, body {
@@ -133,7 +133,7 @@
 </head>
 <body>
   <div id="center-overlay">
-    <div id="title-pill">VISTA <span style="opacity:0.65">v0.13</span> • <span id="time-label">Day</span></div>
+    <div id="title-pill">VISTA <span style="opacity:0.65">v0.14</span> • <span id="time-label">Day</span></div>
     <div id="asset-status"></div>
     <div class="overlay-btns">
       <button id="vr-btn">Checking WebXR...</button>
@@ -1114,6 +1114,364 @@
     const cottagePos = { x: 8.5, z: -7.5 };
     let cottageWrapper = null;
     let cottageBounds = null;
+    let squareCottagePos = null;
+    let squareCottageBounds = null;
+
+    function buildSquareCottage(cW, cD, cH, refRotY) {
+      const group = new THREE.Group();
+
+      // Place just to the left of the main cottage when viewing it from the campfire (0, 0)
+      const fwdX = -Math.sin(refRotY);
+      const fwdZ = -Math.cos(refRotY);
+      // Left perpendicular of forward (fwdX, 0, fwdZ) is (-fwdZ, 0, fwdX)
+      const toCampX = -cottagePos.x;
+      const toCampZ = -cottagePos.z;
+      const len = Math.hypot(toCampX, toCampZ) || 1;
+      const viewX = -toCampX / len;
+      const viewZ = -toCampZ / len;
+      const leftX = viewZ;
+      const leftZ = -viewX;
+
+      const offsetDist = cW + 2.8;
+      const posX = cottagePos.x + leftX * offsetDist;
+      const posZ = cottagePos.z + leftZ * offsetDist;
+      const groundY = getTerrainHeight(posX, posZ);
+      const rotY = Math.atan2(-posX, -posZ);
+
+      group.position.set(posX, groundY, posZ);
+      group.rotation.y = rotY;
+      squareCottagePos = { x: posX, z: posZ };
+
+      const W = cW;
+      const D = cD;
+      const H = cH;
+      const halfW = W * 0.5;
+      const halfD = D * 0.5;
+      const wallT = 0.28;
+      const floorY = 0.60; // 3 steps x 0.20m
+      const wallH = H * 0.42;
+      const upperY = floorY + 3.25;
+      const doorR = 1.02;
+      const doorStraightH = 1.35;
+
+      // Materials matching the cottage screenshots
+      const plasterMat = new THREE.MeshStandardMaterial({ color: 0xe6ddd0, roughness: 0.92, side: THREE.DoubleSide });
+      const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8d8982, roughness: 0.90 });
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.85 });
+      const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x452d1c, roughness: 0.88 });
+      const thatchMat = new THREE.MeshStandardMaterial({ color: 0xc8923e, roughness: 0.94, side: THREE.DoubleSide });
+      const mossMat = new THREE.MeshStandardMaterial({ color: 0x6d7c34, roughness: 0.95 });
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: 0xffc668,
+        emissive: 0xff9224,
+        emissiveIntensity: 0.95,
+        roughness: 0.25,
+        side: THREE.DoubleSide
+      });
+
+      // Helper: small arched 6-paned window (cols x rows) matching screenshots
+      function createArchedWindow(winW, winH, cols, rows, withPlanter = false) {
+        const wg = new THREE.Group();
+        const r = winW * 0.5;
+        const bodyH = Math.max(0.25, winH - r);
+
+        const shape = new THREE.Shape();
+        shape.moveTo(-r, -bodyH * 0.5);
+        shape.lineTo(r, -bodyH * 0.5);
+        shape.lineTo(r, bodyH * 0.5);
+        shape.absarc(0, bodyH * 0.5, r, 0, Math.PI, false);
+        shape.lineTo(-r, -bodyH * 0.5);
+
+        const pane = new THREE.Mesh(new THREE.ShapeGeometry(shape, 16), glassMat);
+        pane.position.z = 0.03;
+        wg.add(pane);
+
+        // Outer arched wood frame
+        const frameShape = new THREE.Shape();
+        const fr = r + 0.09;
+        const fb = bodyH + 0.08;
+        frameShape.moveTo(-fr, -fb * 0.5);
+        frameShape.lineTo(fr, -fb * 0.5);
+        frameShape.lineTo(fr, fb * 0.5);
+        frameShape.absarc(0, fb * 0.5, fr, 0, Math.PI, false);
+        frameShape.lineTo(-fr, -fb * 0.5);
+        const hole = new THREE.Path();
+        hole.moveTo(-r, -bodyH * 0.5);
+        hole.lineTo(r, -bodyH * 0.5);
+        hole.lineTo(r, bodyH * 0.5);
+        hole.absarc(0, bodyH * 0.5, r, 0, Math.PI, false);
+        hole.lineTo(-r, -bodyH * 0.5);
+        frameShape.holes.push(hole);
+
+        const frame = new THREE.Mesh(
+          new THREE.ExtrudeGeometry(frameShape, { depth: 0.14, bevelEnabled: false }),
+          darkWoodMat
+        );
+        frame.position.z = -0.02;
+        wg.add(frame);
+
+        // Mullions for exactly 6 panes
+        const totalGlassH = bodyH + r;
+        const glassBottom = -bodyH * 0.5;
+        for (let c = 1; c < cols; c++) {
+          const mx = -r + (c / cols) * winW;
+          const m = new THREE.Mesh(new THREE.BoxGeometry(0.055, totalGlassH - 0.06, 0.08), darkWoodMat);
+          m.position.set(mx, glassBottom + totalGlassH * 0.5 - 0.03, 0.055);
+          wg.add(m);
+        }
+        for (let rr = 1; rr < rows; rr++) {
+          const my = glassBottom + (rr / rows) * totalGlassH;
+          const barW = winW;
+          const m = new THREE.Mesh(new THREE.BoxGeometry(barW, 0.055, 0.08), darkWoodMat);
+          m.position.set(0, my, 0.055);
+          wg.add(m);
+        }
+
+        // Window sill
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.30, 0.10, 0.24), woodMat);
+        sill.position.set(0, -bodyH * 0.5 - 0.06, 0.08);
+        wg.add(sill);
+
+        if (withPlanter) {
+          const box = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.16, 0.22, 0.26), darkWoodMat);
+          box.position.set(0, -bodyH * 0.5 - 0.18, 0.16);
+          wg.add(box);
+          const foliage = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.08, 0.14, 0.20), mossMat);
+          foliage.position.set(0, -bodyH * 0.5 - 0.06, 0.16);
+          wg.add(foliage);
+        }
+
+        return wg;
+      }
+
+      // 1. Stone foundation plinth + Ground Floor Deck
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(W + 0.14, floorY, D + 0.14), stoneMat);
+      plinth.position.y = floorY * 0.5;
+      group.add(plinth);
+
+      const groundFloor = new THREE.Mesh(new THREE.BoxGeometry(W - wallT * 0.4, 0.10, D - wallT * 0.4), woodMat);
+      groundFloor.position.y = floorY + 0.01;
+      group.add(groundFloor);
+
+      // 2. Front wall (+Z) with OPEN ROUND/ARCHED DOOR FRAME cut out cleanly
+      const frontWallShape = new THREE.Shape();
+      frontWallShape.moveTo(-halfW, 0);
+      frontWallShape.lineTo(halfW, 0);
+      frontWallShape.lineTo(halfW, wallH);
+      frontWallShape.lineTo(-halfW, wallH);
+      frontWallShape.closePath();
+
+      const doorHole = new THREE.Path();
+      doorHole.moveTo(-doorR, floorY);
+      doorHole.lineTo(doorR, floorY);
+      doorHole.lineTo(doorR, floorY + doorStraightH);
+      doorHole.absarc(0, floorY + doorStraightH, doorR, 0, Math.PI, false);
+      doorHole.closePath();
+      frontWallShape.holes.push(doorHole);
+
+      const frontWallGeo = new THREE.ExtrudeGeometry(frontWallShape, { depth: wallT, bevelEnabled: false });
+      const frontWall = new THREE.Mesh(frontWallGeo, plasterMat);
+      frontWall.position.set(0, 0, halfD - wallT);
+      group.add(frontWall);
+
+      // Stone arch border (voussoirs) framing the open round doorway
+      const archCount = 11;
+      for (let i = 0; i < archCount; i++) {
+        const a = (i / (archCount - 1)) * Math.PI;
+        const bx = Math.cos(a) * (doorR + 0.16);
+        const by = floorY + doorStraightH + Math.sin(a) * (doorR + 0.16);
+        const block = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, wallT + 0.12), stoneMat);
+        block.position.set(bx, by, halfD - wallT * 0.5 + 0.04);
+        block.rotation.z = a;
+        group.add(block);
+      }
+      for (const sx of [-1, 1]) {
+        const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.28, doorStraightH, wallT + 0.10), stoneMat);
+        jamb.position.set(sx * (doorR + 0.14), floorY + doorStraightH * 0.5, halfD - wallT * 0.5 + 0.04);
+        group.add(jamb);
+      }
+
+      // 3. Back, Left & Right solid plaster walls
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(W, wallH, wallT), plasterMat);
+      backWall.position.set(0, wallH * 0.5, -halfD + wallT * 0.5);
+      group.add(backWall);
+
+      const leftWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, wallH, D), plasterMat);
+      leftWall.position.set(-halfW + wallT * 0.5, wallH * 0.5, 0);
+      group.add(leftWall);
+
+      const rightWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, wallH, D), plasterMat);
+      rightWall.position.set(halfW - wallT * 0.5, wallH * 0.5, 0);
+      group.add(rightWall);
+
+      // Corner timber beams for cottage look
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, wallH + 0.06, 0.24), darkWoodMat);
+          post.position.set(sx * (halfW - 0.06), wallH * 0.5, sz * (halfD - 0.06));
+          group.add(post);
+        }
+      }
+
+      // 4. Three stone steps up to the front arched doorway
+      const stepW = doorR * 2 + 0.72;
+      const stepDepth = 0.44;
+      const stepRise = floorY / 3;
+      for (let i = 0; i < 3; i++) {
+        const sh = (3 - i) * stepRise;
+        const step = new THREE.Mesh(new THREE.BoxGeometry(stepW, sh, stepDepth), stoneMat);
+        step.position.set(0, sh * 0.5, halfD + stepDepth * 0.5 + i * stepDepth);
+        group.add(step);
+      }
+
+      // 5. Small arched 6-paned windows matching screenshots
+      // Front wall (left of doorway, 2x3 = 6 panes)
+      const frontWin = createArchedWindow(1.02, 1.35, 2, 3, true);
+      frontWin.position.set(-halfW * 0.54, floorY + 1.48, halfD + 0.02);
+      group.add(frontWin);
+
+      // Left wall (2x3 = 6 panes with flower box)
+      const leftWin = createArchedWindow(1.06, 1.38, 2, 3, true);
+      leftWin.rotation.y = -Math.PI / 2;
+      leftWin.position.set(-halfW - 0.02, floorY + 1.48, 0);
+      group.add(leftWin);
+
+      // Right wall (2x3 = 6 panes with flower box)
+      const rightWin = createArchedWindow(1.06, 1.38, 2, 3, true);
+      rightWin.rotation.y = Math.PI / 2;
+      rightWin.position.set(halfW + 0.02, floorY + 1.48, 0);
+      group.add(rightWin);
+
+      // Back wall (2x3 = 6 panes)
+      const backWin = createArchedWindow(1.06, 1.38, 2, 3, false);
+      backWin.rotation.y = Math.PI;
+      backWin.position.set(0, floorY + 1.48, -halfD - 0.02);
+      group.add(backWin);
+
+      // 6. Upper Floor Deck + Interior Stairs to the next floor up
+      const stairW = 1.25;
+      const stairStartZ = halfD - 1.35;
+      const stairEndZ = -halfD + 1.55;
+      const stairLen = stairStartZ - stairEndZ;
+      const stairCenterX = halfW - wallT - stairW * 0.5 - 0.06;
+
+      // Upper floor deck (leaves stairwell opening on the +X side)
+      const deckW = W - wallT * 2 - stairW - 0.14;
+      const mainUpperDeck = new THREE.Mesh(new THREE.BoxGeometry(deckW, 0.18, D - wallT * 2), woodMat);
+      mainUpperDeck.position.set(-halfW + wallT + deckW * 0.5, upperY - 0.09, 0);
+      group.add(mainUpperDeck);
+
+      // Back landing at top of stairs
+      const landingD = (stairEndZ - (-halfD + wallT));
+      if (landingD > 0.2) {
+        const backLanding = new THREE.Mesh(new THREE.BoxGeometry(stairW + 0.18, 0.18, landingD), woodMat);
+        backLanding.position.set(stairCenterX, upperY - 0.09, -halfD + wallT + landingD * 0.5);
+        group.add(backLanding);
+      }
+
+      // 17 wooden steps going up to the upper floor
+      const numStairs = 17;
+      const rise = (upperY - floorY) / numStairs;
+      const tread = stairLen / numStairs;
+      for (let i = 0; i < numStairs; i++) {
+        const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(stairW, rise * 0.9, tread + 0.04), woodMat);
+        stepMesh.position.set(
+          stairCenterX,
+          floorY + (i + 0.5) * rise,
+          stairStartZ - (i + 0.5) * tread
+        );
+        group.add(stepMesh);
+      }
+
+      // Simple wooden handrail on inner side of stairs
+      const railLen = Math.hypot(stairLen, upperY - floorY);
+      const railPitch = Math.atan2(upperY - floorY, stairLen);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, railLen), darkWoodMat);
+      rail.position.set(stairCenterX - stairW * 0.5 - 0.04, (floorY + upperY) * 0.5 + 0.88, (stairStartZ + stairEndZ) * 0.5);
+      rail.rotation.x = railPitch;
+      group.add(rail);
+
+      // 7. Tapered thatched roof matching exact cottage height
+      const roofBaseY = wallH - 0.12;
+      const roofH = H - roofBaseY;
+      const overX = halfW + 0.72;
+      const overZ = halfD + 0.72;
+      const topX = W * 0.18;
+      const topZ = D * 0.08;
+
+      const roofPos = [
+        // Front slope
+        -overX, roofBaseY, overZ,  overX, roofBaseY, overZ,  topX, H, topZ,
+        -overX, roofBaseY, overZ,  topX, H, topZ,  -topX, H, topZ,
+        // Back slope
+        overX, roofBaseY, -overZ,  -overX, roofBaseY, -overZ,  -topX, H, -topZ,
+        overX, roofBaseY, -overZ,  -topX, H, -topZ,  topX, H, -topZ,
+        // Left slope
+        -overX, roofBaseY, -overZ,  -overX, roofBaseY, overZ,  -topX, H, topZ,
+        -overX, roofBaseY, -overZ,  -topX, H, topZ,  -topX, H, -topZ,
+        // Right slope
+        overX, roofBaseY, overZ,  overX, roofBaseY, -overZ,  topX, H, -topZ,
+        overX, roofBaseY, overZ,  topX, H, -topZ,  topX, H, topZ,
+        // Top cap
+        -topX, H, topZ,  topX, H, topZ,  topX, H, -topZ,
+        -topX, H, topZ,  topX, H, -topZ,  -topX, H, -topZ
+      ];
+      const roofGeo = new THREE.BufferGeometry();
+      roofGeo.setAttribute('position', new THREE.Float32BufferAttribute(roofPos, 3));
+      roofGeo.computeVertexNormals();
+      group.add(new THREE.Mesh(roofGeo, thatchMat));
+
+      // Mossy ridge beam along top peak
+      const ridgeBeam = new THREE.Mesh(new THREE.BoxGeometry(topX * 2 + 0.6, 0.34, 0.42), darkWoodMat);
+      ridgeBeam.position.set(0, H + 0.06, 0);
+      group.add(ridgeBeam);
+
+      // Front Dormer with arched 3x2 = 6 paned window (matching screenshot.png)
+      const dormerZ = halfD * 0.56;
+      const dormerY = roofBaseY + 1.85;
+      const dormerBody = new THREE.Mesh(new THREE.BoxGeometry(2.15, 1.45, 2.0), plasterMat);
+      dormerBody.position.set(0, dormerY, dormerZ);
+      group.add(dormerBody);
+
+      const dormerRoof = new THREE.Mesh(new THREE.ConeGeometry(1.75, 1.15, 4), mossMat);
+      dormerRoof.rotation.y = Math.PI / 4;
+      dormerRoof.position.set(0, dormerY + 1.18, dormerZ);
+      group.add(dormerRoof);
+
+      const dormerWin = createArchedWindow(1.38, 0.96, 3, 2, false);
+      dormerWin.position.set(0, dormerY - 0.04, dormerZ + 1.02);
+      group.add(dormerWin);
+
+      // Small soft warm lantern light inside the lower floor
+      const interiorLight = new THREE.PointLight(0xffb35c, 6.0, 14, 1.6);
+      interiorLight.position.set(0, floorY + 2.6, 0);
+      group.add(interiorLight);
+
+      scene.add(group);
+
+      // Cache ultra-fast O(1) collision & stair/floor data (zero raycasts per frame!)
+      squareCottageBounds = {
+        cx: posX,
+        cz: posZ,
+        cos: Math.cos(-rotY),
+        sin: Math.sin(-rotY),
+        cosInv: Math.cos(rotY),
+        sinInv: Math.sin(rotY),
+        halfW,
+        halfD,
+        wallT,
+        floorY,
+        upperY,
+        doorR,
+        stepDepth,
+        stepW,
+        stairCenterX,
+        stairHalfW: stairW * 0.5,
+        stairStartZ,
+        stairEndZ
+      };
+    }
+
     gltfLoader.load(
       './cottage.glb',
       (gltf) => {
@@ -1143,6 +1501,10 @@
           wrapper.updateMatrixWorld(true);
           cottageWrapper = wrapper;
 
+          const cW = size.x * scale;
+          const cD = size.z * scale;
+          const cH = targetHeight;
+
           // Cache lightweight horizontal wall footprint once at load (eliminates Quest 3 lag)
           cottageBounds = {
             cx: cottagePos.x,
@@ -1151,9 +1513,12 @@
             sin: Math.sin(-rotY),
             cosInv: Math.cos(rotY),
             sinInv: Math.sin(rotY),
-            halfX: (size.x * scale) * 0.38,
-            halfZ: (size.z * scale) * 0.38
+            halfX: cW * 0.38,
+            halfZ: cD * 0.38
           };
+
+          // Build matching enterable square prototype cottage just to the left
+          buildSquareCottage(cW, cD, cH, rotY);
         } catch (err) {
           reportAssetError('cottage.glb', err);
         }
@@ -1598,6 +1963,11 @@
 
       minimapCtx.fillStyle = '#fde68a';
       minimapCtx.fillRect(128 + cottagePos.x * scale - 4, 128 + cottagePos.z * scale - 4, 8, 8);
+      if (squareCottagePos) {
+        minimapCtx.strokeStyle = '#fde68a';
+        minimapCtx.lineWidth = 2;
+        minimapCtx.strokeRect(128 + squareCottagePos.x * scale - 4, 128 + squareCottagePos.z * scale - 4, 8, 8);
+      }
 
       const dotX = 128 + px * scale;
       const dotY = 128 + pz * scale;
@@ -1939,7 +2309,70 @@
         }
       }
 
-      const groundY = getTerrainHeight(playerRig.position.x, playerRig.position.z) + vrSeatedOffset;
+      let walkY = getTerrainHeight(playerRig.position.x, playerRig.position.z);
+
+      // Fast O(1) collision & walkable floors/stairs for the enterable square prototype cottage
+      if (squareCottageBounds) {
+        const sb = squareCottageBounds;
+        const baseY = getTerrainHeight(sb.cx, sb.cz);
+        const dx = playerRig.position.x - sb.cx;
+        const dz = playerRig.position.z - sb.cz;
+        let lx = dx * sb.cos - dz * sb.sin;
+        let lz = dx * sb.sin + dz * sb.cos;
+
+        const inDoorX = Math.abs(lx) < sb.doorR - PLAYER_RADIUS * 0.45;
+        const outerX = sb.halfW + PLAYER_RADIUS * 0.7;
+        const innerX = sb.halfW - sb.wallT - PLAYER_RADIUS * 0.65;
+        const outerZ = sb.halfD + PLAYER_RADIUS * 0.7;
+        const innerZ = sb.halfD - sb.wallT - PLAYER_RADIUS * 0.65;
+        const wasInside = Math.abs(lx) <= innerX + 0.35 && Math.abs(lz) <= innerZ + 0.35;
+
+        // Solid perimeter wall push-out with OPEN round doorway on +Z front wall
+        if (Math.abs(lx) < outerX && Math.abs(lz) < outerZ) {
+          if (wasInside) {
+            if (lx > innerX) lx = innerX;
+            if (lx < -innerX) lx = -innerX;
+            if (lz < -innerZ) lz = -innerZ;
+            if (lz > innerZ && !inDoorX) lz = innerZ;
+          } else {
+            const frontDoorOpen = inDoorX && lz > innerZ;
+            if (!frontDoorOpen) {
+              const penX = outerX - Math.abs(lx);
+              const penZ = outerZ - Math.abs(lz);
+              if (penX < penZ) lx = lx >= 0 ? outerX : -outerX;
+              else lz = lz >= 0 ? outerZ : -outerZ;
+            }
+          }
+        }
+
+        // Write adjusted world XZ back if pushed by a wall
+        playerRig.position.x = sb.cx + (lx * sb.cosInv - lz * sb.sinInv);
+        playerRig.position.z = sb.cz + (lx * sb.sinInv + lz * sb.cosInv);
+
+        // Compute walkable floor height: 3 front steps, ground floor, stairs, upper floor
+        const insideNow = Math.abs(lx) < sb.halfW - 0.1 && Math.abs(lz) < sb.halfD - 0.05;
+        const inFrontSteps = Math.abs(lx) < sb.stepW * 0.5 && lz >= sb.halfD - 0.05 && lz <= sb.halfD + sb.stepDepth * 3;
+        const currentFeetY = playerRig.position.y - vrSeatedOffset;
+
+        if (inFrontSteps) {
+          const stepDist = Math.max(0, (sb.halfD + sb.stepDepth * 3) - lz);
+          const stepIdx = Math.min(3, Math.floor(stepDist / sb.stepDepth) + 1);
+          walkY = Math.max(walkY, baseY + (stepIdx / 3) * sb.floorY);
+        } else if (insideNow) {
+          const onStairX = Math.abs(lx - sb.stairCenterX) <= sb.stairHalfW + 0.18;
+          const onStairZ = lz <= sb.stairStartZ + 0.15 && lz >= sb.stairEndZ - 0.15;
+          if (onStairX && onStairZ) {
+            const t = THREE.MathUtils.clamp((sb.stairStartZ - lz) / (sb.stairStartZ - sb.stairEndZ), 0, 1);
+            walkY = baseY + THREE.MathUtils.lerp(sb.floorY, sb.upperY, t);
+          } else if (currentFeetY >= baseY + sb.upperY - 0.55) {
+            walkY = baseY + sb.upperY;
+          } else {
+            walkY = baseY + sb.floorY;
+          }
+        }
+      }
+
+      const groundY = walkY + vrSeatedOffset;
 
       if (isUnderwater) {
         if (swimUpHeld) {
