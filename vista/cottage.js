@@ -28,8 +28,8 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY) {
   const halfD = inD * 0.5;
   const wallT = 0.04; // paper-thin walls
   const floorY = 0.78;
-  const wallH = cH * 0.44;
   const upperY = floorY + 3.45;
+  const wallH = upperY + 2.85; // full walls rising well above upstairs windows, capped by ceiling
 
   // Rounded circular front doorway (matches cottage.glb arch)
   const doorX = inW * 0.08;
@@ -166,7 +166,14 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY) {
   doorHole.closePath();
   frontWallShape.holes.push(doorHole);
 
+  // Upper dormer window dimensions (attached flush into front +Z and back -Z walls)
+  const dWinW = 1.18;
+  const dWinH = 0.84;
+  const dormerBottomY = upperY + 0.96;
+  const dormerCenterY = dormerBottomY + (dWinH - dWinW * 0.5) * 0.5;
+
   frontWallShape.holes.push(makeArchHole(frontWinX, frontWinBottomY, frontWinW, frontWinH));
+  frontWallShape.holes.push(makeArchHole(0, dormerBottomY, dWinW, dWinH));
 
   const frontWall = new THREE.Mesh(
     new THREE.ExtrudeGeometry(frontWallShape, { depth: wallT, bevelEnabled: false }),
@@ -230,9 +237,20 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY) {
   rightWin.position.set(halfW, rightWinCenterY, rightWinZ);
   group.add(rightWin);
 
-  // 4. Paper-thin Back wall (-Z) and Left wall (-X): solid plaster downstairs
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(inW, wallH, wallT), plasterMat);
-  backWall.position.set(0, wallH * 0.5, -halfD + wallT * 0.5);
+  // 4. Paper-thin Back wall (-Z) with cutout for upstairs dormer window
+  const backWallShape = new THREE.Shape();
+  backWallShape.moveTo(-halfW, 0);
+  backWallShape.lineTo(halfW, 0);
+  backWallShape.lineTo(halfW, wallH);
+  backWallShape.lineTo(-halfW, wallH);
+  backWallShape.closePath();
+  backWallShape.holes.push(makeArchHole(0, dormerBottomY, dWinW, dWinH));
+
+  const backWall = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(backWallShape, { depth: wallT, bevelEnabled: false }),
+    plasterMat
+  );
+  backWall.position.set(0, 0, -halfD);
   group.add(backWall);
 
   const leftWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, wallH, inD), plasterMat);
@@ -341,24 +359,28 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY) {
 
   group.add(fpGroup);
 
-  // 8. Recessed upper dormer windows (front +Z and back -Z) — no interior roof ceiling
-  const dWinW = 1.18;
-  const dWinH = 0.84;
-  const dormerZ = halfD * 0.46;
-  const dormerY = upperY + 1.38;
-
+  // 8. Upstairs arched windows attached flush to front (+Z) and back (-Z) walls
   const frontDormerWin = createIndoorArchedWindow(dWinW, dWinH, 3, 2);
   frontDormerWin.rotation.y = Math.PI;
-  frontDormerWin.position.set(0, dormerY, dormerZ);
+  frontDormerWin.position.set(0, dormerCenterY, halfD);
   group.add(frontDormerWin);
 
   const backDormerWin = createIndoorArchedWindow(dWinW, dWinH, 3, 2);
-  backDormerWin.position.set(0, dormerY, -dormerZ);
+  backDormerWin.position.set(0, dormerCenterY, -halfD);
   group.add(backDormerWin);
+
+  // Flat ceiling capping off the full-height walls above the upstairs windows
+  const topCeiling = new THREE.Mesh(new THREE.BoxGeometry(inW + 0.04, 0.12, inD + 0.04), plasterMat);
+  topCeiling.position.set(0, wallH + 0.06, 0);
+  group.add(topCeiling);
 
   const interiorLight = new THREE.PointLight(0xffcf8b, 4.2, 12, 1.6);
   interiorLight.position.set(0, floorY + 2.85, 0);
   group.add(interiorLight);
+
+  const upperLight = new THREE.PointLight(0xffdfad, 3.0, 12, 1.6);
+  upperLight.position.set(0, upperY + 2.0, 0);
+  group.add(upperLight);
 
   scene.add(group);
 
@@ -366,10 +388,8 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY) {
   cottageInteriorBounds = {
     cx: posX,
     cz: posZ,
-    cos: Math.cos(-rotY),
-    sin: Math.sin(-rotY),
-    cosInv: Math.cos(rotY),
-    sinInv: Math.sin(rotY),
+    cos: Math.cos(rotY),
+    sin: Math.sin(rotY),
     halfW,
     halfD,
     wallT,
@@ -401,7 +421,7 @@ export function loadCottage(scene, gltfLoader, getTerrainHeight, PLAYER_HEIGHT, 
         box.getSize(size);
         box.getCenter(center);
 
-        const targetHeight = PLAYER_HEIGHT * 6.6;
+        const targetHeight = PLAYER_HEIGHT * 8.0;
         const scale = targetHeight / Math.max(size.y, 0.001);
 
         const wrapper = new THREE.Group();
@@ -467,8 +487,8 @@ export function applyCottagePhysics(playerRig, getTerrainHeight, PLAYER_RADIUS, 
     }
   }
 
-  playerRig.position.x = sb.cx + (lx * sb.cosInv - lz * sb.sinInv);
-  playerRig.position.z = sb.cz + (lx * sb.sinInv + lz * sb.cosInv);
+  playerRig.position.x = sb.cx + (lx * sb.cos + lz * sb.sin);
+  playerRig.position.z = sb.cz + (-lx * sb.sin + lz * sb.cos);
 
   const insideNow = Math.abs(lx) < sb.halfW + 0.05 && Math.abs(lz) < sb.halfD + 0.05;
   const inFrontSteps = Math.abs(lx - sb.doorX) < sb.stepW * 0.55 && lz >= sb.halfD - 0.25 && lz <= sb.halfD + sb.stepDepth * 3 + 0.25;
