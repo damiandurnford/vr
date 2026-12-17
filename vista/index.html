@@ -1,12 +1,21 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>Vista VR — v0.17</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
-    html, body {
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html,
+    body {
       width: 100%;
       height: 100%;
       overflow: hidden;
@@ -14,7 +23,12 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       color: #fff;
     }
-    canvas { display: block; width: 100%; height: 100%; }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
 
     /* Desktop 2D HUD (hidden automatically when inside WebXR VR) */
     #hud-2d {
@@ -23,7 +37,10 @@
       pointer-events: none;
       z-index: 10;
     }
-    body.vr-active #hud-2d { display: none; }
+
+    body.vr-active #hud-2d {
+      display: none;
+    }
 
     .hud-circle {
       position: absolute;
@@ -34,10 +51,33 @@
       backdrop-filter: blur(6px);
     }
 
-    #minimap-2d { top: 18px; left: 18px; width: 136px; height: 136px; }
-    #compass-2d { top: 18px; right: 18px; width: 112px; height: 112px; }
-    #joystick-2d { bottom: 22px; left: 22px; width: 108px; height: 108px; }
-    #jump-2d { bottom: 22px; right: 22px; width: 108px; height: 108px; }
+    #minimap-2d {
+      top: 18px;
+      left: 18px;
+      width: 136px;
+      height: 136px;
+    }
+
+    #compass-2d {
+      top: 18px;
+      right: 18px;
+      width: 112px;
+      height: 112px;
+    }
+
+    #joystick-2d {
+      bottom: 22px;
+      left: 22px;
+      width: 108px;
+      height: 108px;
+    }
+
+    #jump-2d {
+      bottom: 22px;
+      right: 22px;
+      width: 108px;
+      height: 108px;
+    }
 
     #center-overlay {
       position: fixed;
@@ -51,7 +91,10 @@
       gap: 8px;
       pointer-events: none;
     }
-    body.vr-active #center-overlay { display: none; }
+
+    body.vr-active #center-overlay {
+      display: none;
+    }
 
     #title-pill {
       background: rgba(10, 16, 28, 0.72);
@@ -85,8 +128,17 @@
       box-shadow: 0 6px 20px rgba(37, 99, 235, 0.45);
       transition: transform 0.15s ease, opacity 0.15s ease;
     }
-    #vr-btn:hover { transform: scale(1.04); }
-    #vr-btn:disabled { background: #334155; box-shadow: none; cursor: default; opacity: 0.8; }
+
+    #vr-btn:hover {
+      transform: scale(1.04);
+    }
+
+    #vr-btn:disabled {
+      background: #334155;
+      box-shadow: none;
+      cursor: default;
+      opacity: 0.8;
+    }
 
     .overlay-btns {
       display: flex;
@@ -94,6 +146,7 @@
       align-items: center;
       pointer-events: auto;
     }
+
     #seated-btn {
       pointer-events: auto;
       background: rgba(15, 23, 42, 0.82);
@@ -107,6 +160,7 @@
       backdrop-filter: blur(6px);
       transition: background 0.15s ease, border-color 0.15s ease;
     }
+
     #seated-btn.active {
       background: rgba(14, 116, 144, 0.88);
       border-color: #38bdf8;
@@ -131,6 +185,7 @@
     }
   </script>
 </head>
+
 <body>
   <div id="center-overlay">
     <div id="title-pill">VISTA <span style="opacity:0.65">v0.17</span> • <span id="time-label">Day</span></div>
@@ -149,7 +204,8 @@
     <canvas id="jump-2d" class="hud-circle" width="256" height="256"></canvas>
   </div>
 
-  <script type="module">
+
   <script type="module" src="./core.js"></script>
 </body>
+
 </html>
