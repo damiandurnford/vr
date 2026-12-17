@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Vista VR — v0.10</title>
+  <title>Vista VR — v0.11</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     html, body {
@@ -133,7 +133,7 @@
 </head>
 <body>
   <div id="center-overlay">
-    <div id="title-pill">VISTA <span style="opacity:0.65">v0.10</span> • <span id="time-label">Day</span></div>
+    <div id="title-pill">VISTA <span style="opacity:0.65">v0.11</span> • <span id="time-label">Day</span></div>
     <div id="asset-status"></div>
     <div class="overlay-btns">
       <button id="vr-btn">Checking WebXR...</button>
@@ -1267,89 +1267,151 @@
     }
 
     // =========================================================================
-    // SMOOTH ARTICULATED VR HANDS + CONTROLLERS (LEFT & RIGHT)
+    // ARTICULATED VR HANDS + TOUCH PLUS CONTROLLERS (LEFT & RIGHT)
+    // Local WebXR grip space: -Z forward, +Y thumb-up, +sign*X dorsal/knuckles
     // =========================================================================
     function createArticulatedHand(handedness) {
       const sign = handedness === 'left' ? -1 : 1;
       const root = new THREE.Group();
 
+      // --- Touch Plus-style controller seated inside the palm ---
       const ctrlGroup = new THREE.Group();
-      const ctrlBodyMat = new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.55, metalness: 0.25 });
-      const ctrlAccentMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.25, roughness: 0.4 });
-      const btnMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4 });
+      const ctrlBodyMat = new THREE.MeshStandardMaterial({ color: 0x1b2029, roughness: 0.48, metalness: 0.28 });
+      const ctrlTopMat = new THREE.MeshStandardMaterial({ color: 0x242b38, roughness: 0.42, metalness: 0.22 });
+      const ctrlAccentMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.45, roughness: 0.35 });
+      const btnMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.38, metalness: 0.15 });
+      const stickMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.65, metalness: 0.1 });
 
-      const handle = new THREE.Mesh(new THREE.CapsuleGeometry(0.017, 0.078, 8, 14), ctrlBodyMat);
-      handle.rotation.x = THREE.MathUtils.degToRad(26);
-      handle.position.set(0, -0.022, 0.012);
+      // Handle angled down/back through the palm center
+      const handle = new THREE.Mesh(new THREE.CapsuleGeometry(0.0155, 0.088, 8, 16), ctrlBodyMat);
+      handle.rotation.x = THREE.MathUtils.degToRad(24);
+      handle.position.set(0, -0.020, 0.012);
       ctrlGroup.add(handle);
 
-      const faceplate = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.022, 0.016, 18), ctrlBodyMat);
-      faceplate.rotation.x = THREE.MathUtils.degToRad(-12);
-      faceplate.position.set(0, 0.024, -0.014);
+      // Sleek top faceplate
+      const faceplate = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.020, 0.014, 22), ctrlTopMat);
+      faceplate.rotation.x = THREE.MathUtils.degToRad(-16);
+      faceplate.position.set(0, 0.028, -0.012);
       ctrlGroup.add(faceplate);
 
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0022, 8, 24), ctrlAccentMat);
-      ring.rotation.x = Math.PI / 2 - THREE.MathUtils.degToRad(12);
-      ring.position.set(0, 0.031, -0.014);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0235, 0.0018, 8, 28), ctrlAccentMat);
+      ring.rotation.x = Math.PI / 2 - THREE.MathUtils.degToRad(16);
+      ring.position.set(0, 0.0345, -0.010);
       ctrlGroup.add(ring);
 
-      const btn1 = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.004, 12), btnMat);
-      btn1.position.set(-sign * 0.008, 0.033, -0.006);
+      // Animated thumbstick
+      const stickBase = new THREE.Group();
+      stickBase.position.set(sign * 0.007, 0.034, -0.013);
+      stickBase.rotation.x = THREE.MathUtils.degToRad(-16);
+      const stickStem = new THREE.Mesh(new THREE.CylinderGeometry(0.0032, 0.0032, 0.010, 10), stickMat);
+      stickStem.position.y = 0.005;
+      const stickCap = new THREE.Mesh(new THREE.CylinderGeometry(0.0072, 0.0062, 0.0035, 14), ctrlBodyMat);
+      stickCap.position.y = 0.010;
+      stickBase.add(stickStem, stickCap);
+      ctrlGroup.add(stickBase);
+
+      // Animated primary/secondary buttons (X/Y or A/B)
+      const btn1BaseY = 0.035;
+      const btn1 = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0042, 0.004, 12), btnMat);
+      btn1.position.set(-sign * 0.009, btn1BaseY, -0.005);
+      btn1.rotation.x = THREE.MathUtils.degToRad(-16);
       ctrlGroup.add(btn1);
 
-      const btn2 = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.004, 12), btnMat);
-      btn2.position.set(-sign * 0.011, 0.032, -0.020);
+      const btn2BaseY = 0.033;
+      const btn2 = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0042, 0.004, 12), btnMat);
+      btn2.position.set(-sign * 0.011, btn2BaseY, -0.019);
+      btn2.rotation.x = THREE.MathUtils.degToRad(-16);
       ctrlGroup.add(btn2);
 
-      const triggerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.018, 0.014), ctrlBodyMat);
-      triggerMesh.position.set(0, 0.004, -0.030);
-      ctrlGroup.add(triggerMesh);
+      // Animated index trigger pivoted at the front underside of the faceplate
+      const triggerPivot = new THREE.Group();
+      triggerPivot.position.set(0, 0.018, -0.025);
+      const triggerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.020, 0.010), ctrlTopMat);
+      triggerMesh.position.set(0, -0.009, -0.004);
+      triggerMesh.rotation.x = THREE.MathUtils.degToRad(14);
+      triggerPivot.add(triggerMesh);
+      ctrlGroup.add(triggerPivot);
 
       root.add(ctrlGroup);
 
+      // --- Seamless anatomically aligned hand ---
       const skinMat = new THREE.MeshStandardMaterial({
-        color: 0xe8be9e,
-        roughness: 0.62,
+        color: 0xe6b898,
+        emissive: 0x26160d,
+        emissiveIntensity: 0.22,
+        roughness: 0.58,
         metalness: 0.02
       });
 
       const handGroup = new THREE.Group();
       root.add(handGroup);
 
-      const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.044, 10, 16), skinMat);
-      palm.scale.set(0.72, 1.0, 1.15);
+      // Main palm block wrapping the dorsal (+sign*X) side of the handle
+      const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.021, 0.044, 10, 16), skinMat);
+      palm.scale.set(0.62, 1.0, 1.25);
       palm.rotation.x = THREE.MathUtils.degToRad(24);
-      palm.position.set(sign * 0.020, -0.016, 0.016);
+      palm.position.set(sign * 0.019, -0.014, 0.018);
       handGroup.add(palm);
 
-      const wrist = new THREE.Mesh(new THREE.CapsuleGeometry(0.020, 0.036, 10, 14), skinMat);
-      wrist.scale.set(0.82, 1.0, 1.05);
-      wrist.rotation.x = THREE.MathUtils.degToRad(58);
-      wrist.position.set(sign * 0.016, -0.056, 0.056);
+      // Knuckle bridge connecting the palm directly into all 4 finger bases
+      const knuckles = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.050, 8, 12), skinMat);
+      knuckles.scale.set(0.78, 1.0, 1.05);
+      knuckles.rotation.x = THREE.MathUtils.degToRad(24);
+      knuckles.position.set(sign * 0.021, -0.012, -0.008);
+      handGroup.add(knuckles);
+
+      // Smoothly tapered wrist connected straight into the back of the palm
+      const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.023, 0.088, 14), skinMat);
+      wrist.scale.set(0.78, 1.0, 1.08);
+      wrist.rotation.x = Math.PI / 2 + THREE.MathUtils.degToRad(14);
+      wrist.position.set(sign * 0.014, -0.036, 0.068);
       handGroup.add(wrist);
 
+      // Soft cuff/cap at wrist end so it never looks hollow from behind
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.026, 0.018, 14), ctrlBodyMat);
+      cuff.scale.set(0.80, 1.0, 1.10);
+      cuff.rotation.x = Math.PI / 2 + THREE.MathUtils.degToRad(14);
+      cuff.position.set(sign * 0.013, -0.047, 0.106);
+      handGroup.add(cuff);
+
+      // Thumb webbing / thenar pad connecting palm to thumb base
+      const thenar = new THREE.Mesh(new THREE.SphereGeometry(0.0145, 12, 10), skinMat);
+      thenar.scale.set(0.85, 1.05, 1.35);
+      thenar.position.set(sign * 0.016, 0.018, 0.010);
+      handGroup.add(thenar);
+
+      // Builds a finger pointing along -Z where +sign*rotation.y ALWAYS curls inward toward the palm
       function buildFinger(radius, l1, l2, l3) {
         const base = new THREE.Group();
         const j1 = new THREE.Group();
         const j2 = new THREE.Group();
         const j3 = new THREE.Group();
 
-        const seg1 = new THREE.Mesh(new THREE.CapsuleGeometry(radius, l1, 8, 12), skinMat);
-        seg1.rotation.x = Math.PI / 2;
-        seg1.position.z = -l1 * 0.5 - radius * 0.5;
+        const k1 = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.02, 10, 8), skinMat);
+        j1.add(k1);
+        const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.90, radius, l1, 10), skinMat);
+        seg1.rotation.x = -Math.PI / 2;
+        seg1.position.z = -l1 * 0.5;
         j1.add(seg1);
 
-        j2.position.z = -l1 - radius;
-        const seg2 = new THREE.Mesh(new THREE.CapsuleGeometry(radius * 0.92, l2, 8, 12), skinMat);
-        seg2.rotation.x = Math.PI / 2;
-        seg2.position.z = -l2 * 0.5 - radius * 0.4;
+        j2.position.z = -l1;
+        const k2 = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.90, 10, 8), skinMat);
+        j2.add(k2);
+        const seg2 = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.80, radius * 0.90, l2, 10), skinMat);
+        seg2.rotation.x = -Math.PI / 2;
+        seg2.position.z = -l2 * 0.5;
         j2.add(seg2);
 
-        j3.position.z = -l2 - radius * 0.85;
-        const seg3 = new THREE.Mesh(new THREE.CapsuleGeometry(radius * 0.84, l3, 8, 12), skinMat);
-        seg3.rotation.x = Math.PI / 2;
-        seg3.position.z = -l3 * 0.5 - radius * 0.35;
+        j3.position.z = -l2;
+        const k3 = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.80, 10, 8), skinMat);
+        j3.add(k3);
+        const seg3 = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.64, radius * 0.80, l3, 10), skinMat);
+        seg3.rotation.x = -Math.PI / 2;
+        seg3.position.z = -l3 * 0.5;
         j3.add(seg3);
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.64, 10, 8), skinMat);
+        tip.position.z = -l3;
+        j3.add(tip);
 
         j2.add(j3);
         j1.add(j2);
@@ -1358,64 +1420,83 @@
         return { base, j1, j2, j3 };
       }
 
-      const indexFinger = buildFinger(0.0072, 0.024, 0.018, 0.014);
-      indexFinger.base.position.set(sign * 0.021, 0.014, -0.004);
-      indexFinger.base.rotation.set(0.1, sign * 0.25, -sign * 0.22);
+      // Fingers anchored directly inside the knuckle bridge, pointing forward (-Z)
+      const indexFinger = buildFinger(0.0072, 0.032, 0.021, 0.015);
+      indexFinger.base.position.set(sign * 0.022, 0.011, -0.014);
+      indexFinger.base.rotation.set(0.04, 0, 0);
 
-      const middleFinger = buildFinger(0.0074, 0.026, 0.019, 0.014);
-      middleFinger.base.position.set(sign * 0.024, -0.004, 0.004);
-      middleFinger.base.rotation.set(0.32, sign * 0.38, -sign * 0.45);
+      const middleFinger = buildFinger(0.0076, 0.035, 0.023, 0.016);
+      middleFinger.base.position.set(sign * 0.022, -0.007, -0.009);
+      middleFinger.base.rotation.set(0.02, 0, 0);
 
-      const ringFinger = buildFinger(0.0068, 0.023, 0.017, 0.013);
-      ringFinger.base.position.set(sign * 0.023, -0.022, 0.014);
-      ringFinger.base.rotation.set(0.38, sign * 0.40, -sign * 0.48);
+      const ringFinger = buildFinger(0.0070, 0.031, 0.021, 0.015);
+      ringFinger.base.position.set(sign * 0.021, -0.024, -0.002);
+      ringFinger.base.rotation.set(-0.02, 0, 0);
 
-      const pinkyFinger = buildFinger(0.0060, 0.018, 0.014, 0.011);
-      pinkyFinger.base.position.set(sign * 0.021, -0.038, 0.024);
-      pinkyFinger.base.rotation.set(0.42, sign * 0.42, -sign * 0.52);
+      const pinkyFinger = buildFinger(0.0061, 0.024, 0.017, 0.013);
+      pinkyFinger.base.position.set(sign * 0.019, -0.039, 0.005);
+      pinkyFinger.base.rotation.set(-0.05, 0, 0);
 
-      const thumb = buildFinger(0.0082, 0.020, 0.016, 0.012);
-      thumb.base.position.set(sign * 0.015, 0.036, 0.012);
-      thumb.base.rotation.set(-0.15, sign * 0.48, sign * 0.25);
+      // Thumb anchored on the thenar pad above the palm, reaching onto the faceplate
+      const thumb = buildFinger(0.0082, 0.024, 0.019, 0.015);
+      thumb.base.position.set(sign * 0.016, 0.028, 0.012);
+      thumb.base.rotation.set(0.28, sign * 0.34, 0);
 
       const state = {
         trigger: 0,
         grip: 0,
         thumbDown: 0,
-        thumbTargetBtn: 0
+        thumbTargetBtn: 0,
+        stickX: 0,
+        stickY: 0,
+        btn1Down: 0,
+        btn2Down: 0
       };
 
-      function updatePose(dt, triggerVal, gripVal, thumbRestVal, thumbBtnOffset) {
-        const smooth = 1 - Math.exp(-20 * dt);
+      function updatePose(dt, triggerVal, gripVal, thumbRestVal, thumbBtnOffset, stickX = 0, stickY = 0, btn1Pressed = 0, btn2Pressed = 0) {
+        const smooth = 1 - Math.exp(-22 * dt);
         state.trigger = THREE.MathUtils.lerp(state.trigger, triggerVal, smooth);
         state.grip = THREE.MathUtils.lerp(state.grip, gripVal, smooth);
         state.thumbDown = THREE.MathUtils.lerp(state.thumbDown, thumbRestVal, smooth);
         state.thumbTargetBtn = THREE.MathUtils.lerp(state.thumbTargetBtn, thumbBtnOffset, smooth);
+        state.stickX = THREE.MathUtils.lerp(state.stickX, stickX, smooth);
+        state.stickY = THREE.MathUtils.lerp(state.stickY, stickY, smooth);
+        state.btn1Down = THREE.MathUtils.lerp(state.btn1Down, btn1Pressed, smooth);
+        state.btn2Down = THREE.MathUtils.lerp(state.btn2Down, btn2Pressed, smooth);
 
-        const idxBase = 0.28 + state.trigger * 0.65;
-        indexFinger.j1.rotation.x = -idxBase * 0.45;
-        indexFinger.j2.rotation.x = -idxBase * 0.85;
-        indexFinger.j3.rotation.x = -idxBase * 0.75;
-        indexFinger.j1.rotation.y = sign * (0.35 + state.trigger * 0.35);
+        // Animate controller hardware
+        triggerPivot.rotation.x = state.trigger * 0.42;
+        stickBase.rotation.z = -state.stickX * 0.36;
+        stickBase.rotation.x = THREE.MathUtils.degToRad(-16) + state.stickY * 0.36;
+        btn1.position.y = btn1BaseY - state.btn1Down * 0.0022;
+        btn2.position.y = btn2BaseY - state.btn2Down * 0.0022;
 
-        const gripBase = 0.42 + state.grip * 0.78;
+        // Clean single-axis curl (+sign*Y wraps fingertips inward toward the palm around -Z)
+        const idxCurl = 0.38 + state.trigger * 0.88;
+        indexFinger.j1.rotation.y = sign * (idxCurl * 0.52);
+        indexFinger.j2.rotation.y = sign * (idxCurl * 0.85);
+        indexFinger.j3.rotation.y = sign * (idxCurl * 0.65);
+
+        const gripCurl = 0.72 + state.grip * 0.78;
         const gripFingers = [middleFinger, ringFinger, pinkyFinger];
         for (let i = 0; i < gripFingers.length; i++) {
           const f = gripFingers[i];
-          f.j1.rotation.y = sign * (0.45 + state.grip * 0.55);
-          f.j1.rotation.x = -gripBase * 0.42;
-          f.j2.rotation.x = -gripBase * 0.88;
-          f.j3.rotation.x = -gripBase * 0.75;
+          const spread = 1 + i * 0.04;
+          f.j1.rotation.y = sign * (gripCurl * 0.56 * spread);
+          f.j2.rotation.y = sign * (gripCurl * 0.90 * spread);
+          f.j3.rotation.y = sign * (gripCurl * 0.68 * spread);
         }
 
-        thumb.base.position.y = 0.042 - state.thumbDown * 0.014;
-        thumb.base.rotation.x = -0.10 - state.thumbDown * 0.32;
-        thumb.base.rotation.y = sign * (0.48 + state.thumbTargetBtn * 0.14);
-        thumb.j1.rotation.x = -(0.12 + state.thumbDown * 0.38);
-        thumb.j2.rotation.x = -(0.10 + state.thumbDown * 0.45);
+        // Thumb rests naturally above the stick/buttons and presses down when touched/clicked
+        const tPress = Math.max(state.thumbDown * 0.65, state.btn1Down, state.btn2Down);
+        thumb.base.rotation.x = 0.28 - tPress * 0.24 - state.stickY * 0.14;
+        thumb.base.rotation.y = sign * (0.34 + state.thumbTargetBtn * 0.18 + state.stickX * 0.18);
+        thumb.j1.rotation.x = -(0.12 + tPress * 0.28);
+        thumb.j2.rotation.x = -(0.08 + tPress * 0.36);
+        thumb.j3.rotation.x = -(0.05 + tPress * 0.28);
       }
 
-      updatePose(1, 0, 0, 0, 0);
+      updatePose(1, 0, 0, 0, 0, 0, 0, 0, 0);
       return { root, updatePose };
     }
 
@@ -1755,12 +1836,15 @@
             const thumbRest = (btn1?.touched || btn1?.pressed || btn2?.touched || btn2?.pressed) ? 1 : 0;
             const thumbOffset = (btn2?.touched || btn2?.pressed) ? 1 : ((btn1?.touched || btn1?.pressed) ? -1 : 0);
 
+            const btn1Pressed = btn1?.pressed ? 1 : 0;
+            const btn2Pressed = btn2?.pressed ? 1 : 0;
+            const rawAxX = gp.axes.length >= 4 ? gp.axes[2] : (gp.axes[0] ?? 0);
+            const rawAxY = gp.axes.length >= 4 ? gp.axes[3] : (gp.axes[1] ?? 0);
+
             if (source.handedness === 'left') {
-              leftHand.updatePose(dt, triggerVal, gripVal, thumbRest, thumbOffset);
-              const axX = gp.axes.length >= 4 ? gp.axes[2] : (gp.axes[0] ?? 0);
-              const axY = gp.axes.length >= 4 ? gp.axes[3] : (gp.axes[1] ?? 0);
-              if (Math.abs(axX) > 0.1) moveX = axX;
-              if (Math.abs(axY) > 0.1) moveY = axY;
+              leftHand.updatePose(dt, triggerVal, gripVal, thumbRest, thumbOffset, rawAxX, rawAxY, btn1Pressed, btn2Pressed);
+              if (Math.abs(rawAxX) > 0.1) moveX = rawAxX;
+              if (Math.abs(rawAxY) > 0.1) moveY = rawAxY;
 
               const xPressed = !!(btn1 && (btn1.pressed || btn1.value > 0.5));
               if (xPressed && !prevXButtonPressed) {
@@ -1770,9 +1854,9 @@
             }
 
             if (source.handedness === 'right') {
-              rightHand.updatePose(dt, triggerVal, gripVal, thumbRest, thumbOffset);
+              rightHand.updatePose(dt, triggerVal, gripVal, thumbRest, thumbOffset, rawAxX, rawAxY, btn1Pressed, btn2Pressed);
 
-              const turnX = gp.axes.length >= 4 ? gp.axes[2] : (gp.axes[0] ?? 0);
+              const turnX = rawAxX;
               if (snapCooldown > 0) snapCooldown -= dt;
 
               if (Math.abs(turnX) > 0.62) {
