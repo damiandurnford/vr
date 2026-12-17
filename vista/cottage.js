@@ -9,6 +9,21 @@ let doorPivot = null;
 let doorAngle = 0;
 let wasInsideCottage = false;
 
+export function setCottageInside(val) {
+  wasInsideCottage = Boolean(val);
+}
+
+export function getCottageBedroomSpawn() {
+  if (!cottageInteriorBounds) return null;
+  const sb = cottageInteriorBounds;
+  // Spawn standing on the woven rug on the upstairs floor, facing the cozy Hobbit bedroom
+  const lx = 0.25;
+  const lz = 0.65;
+  const wx = sb.cx + (lx * sb.cos + lz * sb.sin);
+  const wz = sb.cz + (-lx * sb.sin + lz * sb.cos);
+  return { x: wx, y: sb.baseY + sb.upperY, z: wz, yaw: sb.rotY + Math.PI };
+}
+
 export function updateCottageDoor(dt, playerRig) {
   if (!doorPivot || !cottageInteriorBounds) return;
   const sb = cottageInteriorBounds;
@@ -36,8 +51,8 @@ export function updateCottageFireplace(elapsedSec) {
 
 function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottageMesh) {
   const group = new THREE.Group();
-  // Shift interior slightly forward (+Z local) so front wall sits flush behind cottage.glb's front arch with no gap
-  const zOffset = cD * 0.085;
+  // Small forward shift (+Z local) aligns cleanly behind cottage.glb's front arch without clipping pots
+  const zOffset = cD * 0.02;
   const posX = cottagePos.x + Math.sin(rotY) * zOffset;
   const posZ = cottagePos.z + Math.cos(rotY) * zOffset;
   const groundY = getTerrainHeight(cottagePos.x, cottagePos.z);
@@ -53,8 +68,8 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage
   const wallT = 0.04; // paper-thin walls
   const floorY = 0.94; // raised slightly
   const upperY = floorY + 3.85; // raised downstairs ceiling for generous headroom
-  const wallH = upperY + 0.35; // lower vertical walls matching exterior eave line
-  const gableH = 2.85; // pitched apex roof rising from wallH to ridge
+  const wallH = upperY + 0.85; // extra knee-wall height so upstairs feels roomy
+  const gableH = 3.75; // taller pitched apex roof so you never bang your head climbing up
   const apexY = wallH + gableH;
 
   // Oval front doorway: shifted slightly left from inside (+X) & slightly more rounded
@@ -394,13 +409,13 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage
     group.add(step);
   }
 
-  // 6. Back-wall stairs — wider & steeper (LEFT -X bottom -> RIGHT +X top, NO banister)
-  const stairDepth = 1.45;
+  // 6. Back-wall stairs — wider, even steeper, landing right under the tall center peak
+  const stairDepth = 1.48;
   const stairMinZ = -halfD + wallT;
   const stairMaxZ = stairMinZ + stairDepth;
   const stairCenterZ = (stairMinZ + stairMaxZ) * 0.5;
-  const stairStartX = -halfW + wallT + 1.55;
-  const stairEndX = halfW - wallT - 0.65;
+  const stairStartX = -halfW + wallT + 2.15;
+  const stairEndX = halfW - wallT - 2.05;
   const stairSpanX = stairEndX - stairStartX;
 
   // Upper floor deck covering room except the stairwell opening along the back wall
@@ -501,9 +516,222 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage
   interiorLight.position.set(0, floorY + 2.85, 0);
   group.add(interiorLight);
 
-  const upperLight = new THREE.PointLight(0xffdfad, 3.0, 12, 1.6);
-  upperLight.position.set(0, upperY + 2.0, 0);
+  const upperLight = new THREE.PointLight(0xffdfad, 4.8, 13, 1.5);
+  upperLight.position.set(0, upperY + 2.6, 0.35);
   group.add(upperLight);
+
+  // =========================================================================
+  // 9. INTRICATE HOBBIT BEDROOM (UPSTAIRS — STARTING LOCATION)
+  // =========================================================================
+  const bedRoom = new THREE.Group();
+  bedRoom.position.set(0, upperY, 0);
+
+  const oakMat = new THREE.MeshStandardMaterial({ color: 0x5d3d24, roughness: 0.80 });
+  const quiltGreenMat = new THREE.MeshStandardMaterial({ color: 0x3f6b3c, roughness: 0.92 });
+  const quiltGoldMat = new THREE.MeshStandardMaterial({ color: 0xc89d42, roughness: 0.88 });
+  const creamMat = new THREE.MeshStandardMaterial({ color: 0xf1e8d6, roughness: 0.95 });
+  const rugBurgundyMat = new THREE.MeshStandardMaterial({ color: 0x7b3330, roughness: 0.96 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xc89d3c, roughness: 0.35, metalness: 0.78 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x4b7d3b, roughness: 0.85 });
+  const lampGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xffe4a0,
+    emissive: 0xffb84d,
+    emissiveIntensity: 1.8,
+    roughness: 0.4
+  });
+
+  // Exposed dark-oak ridge beam & rafters overhead
+  const ridgeBeam = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, inD), darkWoodMat);
+  ridgeBeam.position.set(0, apexY - upperY - 0.14, 0);
+  bedRoom.add(ridgeBeam);
+  for (const rz of [-inD * 0.28, 0.1, inD * 0.32]) {
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(inW * 0.56, 0.12, 0.12), darkWoodMat);
+    collar.position.set(0, gableH * 0.58 + (wallH - upperY), rz);
+    bedRoom.add(collar);
+  }
+
+  // Circular woven Shire rug centered on the upstairs floorboards
+  const rugOuter = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.45, 0.025, 32), quiltGreenMat);
+  rugOuter.position.set(0.05, 0.014, 0.55);
+  bedRoom.add(rugOuter);
+  const rugMid = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 1.08, 0.028, 32), quiltGoldMat);
+  rugMid.position.set(0.05, 0.016, 0.55);
+  bedRoom.add(rugMid);
+  const rugInner = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.031, 32), rugBurgundyMat);
+  rugInner.position.set(0.05, 0.018, 0.55);
+  bedRoom.add(rugInner);
+
+  // Cozy carved Hobbit Oak Bed (left-front side of upstairs deck)
+  const bed = new THREE.Group();
+  bed.position.set(-1.55, 0, 0.85);
+  bed.rotation.y = Math.PI * 0.5;
+  // Bed frame base
+  const bedBase = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.34, 2.08), oakMat);
+  bedBase.position.y = 0.22;
+  bed.add(bedBase);
+  // Mattress
+  const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.40, 0.26, 1.94), creamMat);
+  mattress.position.y = 0.48;
+  bed.add(mattress);
+  // Quilted forest-green duvet + golden folded throw
+  const duvet = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.14, 1.42), quiltGreenMat);
+  duvet.position.set(0, 0.58, 0.26);
+  bed.add(duvet);
+  const throwBlanket = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.16, 0.46), quiltGoldMat);
+  throwBlanket.position.set(0, 0.60, 0.72);
+  bed.add(throwBlanket);
+  // Two plump cream pillows
+  for (const px of [-0.34, 0.34]) {
+    const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 0.38), creamMat);
+    pillow.position.set(px, 0.66, -0.66);
+    pillow.rotation.x = 0.18;
+    bed.add(pillow);
+  }
+  // Arched headboard & footboard + turned corner posts
+  const headBoard = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.92, 0.10), darkWoodMat);
+  headBoard.position.set(0, 0.72, -1.04);
+  bed.add(headBoard);
+  const headArch = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, 0.10, 20, 1, false, 0, Math.PI), darkWoodMat);
+  headArch.rotation.set(Math.PI / 2, 0, Math.PI / 2);
+  headArch.scale.set(1, 0.42, 1);
+  headArch.position.set(0, 1.18, -1.04);
+  bed.add(headArch);
+  const footBoard = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.62, 0.09), darkWoodMat);
+  footBoard.position.set(0, 0.50, 1.04);
+  bed.add(footBoard);
+  for (const sx of [-0.76, 0.76]) {
+    for (const sz of [-1.04, 1.04]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, sz < 0 ? 1.32 : 0.90, 10), darkWoodMat);
+      post.position.set(sx, sz < 0 ? 0.66 : 0.45, sz);
+      bed.add(post);
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), brassMat);
+      finial.position.set(sx, sz < 0 ? 1.35 : 0.93, sz);
+      bed.add(finial);
+    }
+  }
+  bedRoom.add(bed);
+
+  // Carved oak blanket chest at foot of the bed
+  const chest = new THREE.Group();
+  chest.position.set(-0.22, 0, 0.85);
+  chest.rotation.y = Math.PI * 0.5;
+  const chestBody = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.48, 0.48), oakMat);
+  chestBody.position.y = 0.24;
+  chest.add(chestBody);
+  const chestLid = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.10, 0.52), darkWoodMat);
+  chestLid.position.y = 0.52;
+  chest.add(chestLid);
+  const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.12, 0.05), brassMat);
+  clasp.position.set(0, 0.46, 0.25);
+  chest.add(clasp);
+  bedRoom.add(chest);
+
+  // Bedside table with glowing brass lantern & small book stack
+  const nightStand = new THREE.Group();
+  nightStand.position.set(-2.22, 0, -0.22);
+  const nsTop = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.06, 0.50), oakMat);
+  nsTop.position.y = 0.56;
+  nightStand.add(nsTop);
+  const nsBody = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.44), darkWoodMat);
+  nsBody.position.y = 0.30;
+  nightStand.add(nsBody);
+  const lanternBase = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 0.06, 10), brassMat);
+  lanternBase.position.set(-0.10, 0.62, 0);
+  nightStand.add(lanternBase);
+  const lanternCore = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.18, 10), lampGlowMat);
+  lanternCore.position.set(-0.10, 0.74, 0);
+  nightStand.add(lanternCore);
+  const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.09, 10), brassMat);
+  lanternCap.position.set(-0.10, 0.86, 0);
+  nightStand.add(lanternCap);
+  const bStack1 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 0.16), rugBurgundyMat);
+  bStack1.position.set(0.12, 0.615, 0.05);
+  bStack1.rotation.y = 0.22;
+  nightStand.add(bStack1);
+  const bStack2 = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.045, 0.14), quiltGreenMat);
+  bStack2.position.set(0.12, 0.66, 0.04);
+  bStack2.rotation.y = -0.15;
+  nightStand.add(bStack2);
+  bedRoom.add(nightStand);
+
+  // Hobbit writing desk & round stool near the front dormer window
+  const desk = new THREE.Group();
+  desk.position.set(1.25, 0, halfD - 0.58);
+  const dTop = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.07, 0.64), oakMat);
+  dTop.position.y = 0.76;
+  desk.add(dTop);
+  for (const sx of [-0.60, 0.60]) {
+    for (const sz of [-0.25, 0.25]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.76, 0.07), darkWoodMat);
+      leg.position.set(sx, 0.38, sz);
+      desk.add(leg);
+    }
+  }
+  const parchment = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.015, 0.26), creamMat);
+  parchment.position.set(-0.12, 0.805, 0);
+  parchment.rotation.y = 0.14;
+  desk.add(parchment);
+  const candleStick = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.08, 8), brassMat);
+  candleStick.position.set(0.42, 0.83, -0.08);
+  desk.add(candleStick);
+  const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.16, 8), lampGlowMat);
+  candle.position.set(0.42, 0.94, -0.08);
+  desk.add(candle);
+  const stool = new THREE.Group();
+  stool.position.set(0.0, 0, -0.62);
+  const sSeat = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.07, 16), oakMat);
+  sSeat.position.y = 0.48;
+  stool.add(sSeat);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const sLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.022, 0.48, 8), darkWoodMat);
+    sLeg.position.set(Math.cos(a) * 0.14, 0.24, Math.sin(a) * 0.14);
+    stool.add(sLeg);
+  }
+  desk.add(stool);
+  bedRoom.add(desk);
+
+  // Cozy Hobbit bookshelf against the front-right corner packed with colorful books
+  const shelf = new THREE.Group();
+  shelf.position.set(2.15, 0, -0.15);
+  shelf.rotation.y = -Math.PI * 0.5;
+  const sBack = new THREE.Mesh(new THREE.BoxGeometry(1.12, 1.56, 0.06), darkWoodMat);
+  sBack.position.set(0, 0.78, -0.14);
+  shelf.add(sBack);
+  for (const sx of [-0.54, 0.54]) {
+    const side = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.56, 0.30), darkWoodMat);
+    side.position.set(sx, 0.78, 0);
+    shelf.add(side);
+  }
+  const bookColors = [0x8b2e2e, 0x2e5b4f, 0x2f436e, 0xb88933, 0x5c3754, 0x4b6e35];
+  for (let row = 0; row < 4; row++) {
+    const ry = 0.18 + row * 0.38;
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.04, 0.30), oakMat);
+    board.position.set(0, ry, 0);
+    shelf.add(board);
+    for (let b = 0; b < 9; b++) {
+      const bh = 0.20 + ((b * 7 + row * 3) % 5) * 0.022;
+      const bMat = new THREE.MeshStandardMaterial({ color: bookColors[(b + row * 2) % bookColors.length], roughness: 0.85 });
+      const book = new THREE.Mesh(new THREE.BoxGeometry(0.082, bh, 0.20), bMat);
+      book.position.set(-0.40 + b * 0.10, ry + 0.02 + bh * 0.5, 0);
+      shelf.add(book);
+    }
+  }
+  bedRoom.add(shelf);
+
+  // Potted Shire fern on the front-left corner
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.13, 0.28, 12), new THREE.MeshStandardMaterial({ color: 0xa45736, roughness: 0.88 }));
+  pot.position.set(-0.35, 0.14, halfD - 0.36);
+  bedRoom.add(pot);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const frond = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.38, 6), leafMat);
+    frond.position.set(-0.35 + Math.cos(a) * 0.10, 0.36, halfD - 0.36 + Math.sin(a) * 0.10);
+    frond.rotation.set(Math.sin(a) * 0.65, 0, -Math.cos(a) * 0.65);
+    bedRoom.add(frond);
+  }
+
+  group.add(bedRoom);
 
   scene.add(group);
   group.updateMatrixWorld(true);
@@ -513,9 +741,9 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage
     cottageMesh.updateMatrixWorld(true);
     const invGroup = new THREE.Matrix4().copy(group.matrixWorld).invert();
     const uDoorCenter = new THREE.Vector2(doorX, floorY + doorArchOffset);
-    const uDoorRadii = new THREE.Vector2(doorRx * 0.99, doorRy * 0.99);
-    const uDoorMinZ = halfD - 0.65;
-    const uDoorMaxZ = halfD + 1.15;
+    const uDoorRadii = new THREE.Vector2(doorRx * 1.06, doorRy * 1.06);
+    const uDoorMinZ = halfD - 1.85;
+    const uDoorMaxZ = halfD + 1.85;
 
     cottageMesh.traverse((child) => {
       if (!child.isMesh || !child.material) return;
@@ -575,6 +803,8 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage
   cottageInteriorBounds = {
     cx: posX,
     cz: posZ,
+    baseY: groundY,
+    rotY,
     cos: Math.cos(rotY),
     sin: Math.sin(rotY),
     halfW,
@@ -591,13 +821,13 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage
     stairMaxZ,
     stairStartX,
     stairEndX,
-    eaveLimitX: Math.max(1.25, halfW * 0.58), // invisible upper-floor walls under the sloped eaves
+    eaveLimitX: Math.max(1.65, halfW * 0.72), // invisible upper-floor walls under the sloped eaves
     extHalfW: cW * 0.46, // outer collision reaching cottage.glb exterior edge
     extHalfD: cD * 0.40
   };
 }
 
-export function loadCottage(scene, gltfLoader, getTerrainHeight, PLAYER_HEIGHT, reportAssetError) {
+export function loadCottage(scene, gltfLoader, getTerrainHeight, PLAYER_HEIGHT, reportAssetError, onReady) {
   gltfLoader.load(
     './cottage.glb',
     (gltf) => {
@@ -632,6 +862,7 @@ export function loadCottage(scene, gltfLoader, getTerrainHeight, PLAYER_HEIGHT, 
         const cH = targetHeight;
 
         buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage);
+        if (typeof onReady === 'function') onReady(getCottageBedroomSpawn());
       } catch (err) {
         reportAssetError('cottage.glb', err);
       }

@@ -16,14 +16,15 @@ import {
   updateOcean,
   updateVolcanoPlume,
   updateUnderwater
-} from './terrain.js?v=0.21';
+} from './terrain.js?v=0.22';
 import {
   cottagePos,
   loadCottage,
   updateCottageFireplace,
   updateCottageDoor,
+  setCottageInside,
   applyCottagePhysics
-} from './cottage.js?v=0.21';
+} from './cottage.js?v=0.22';
 
 // =========================================================================
 // WORLD CONFIGURATION
@@ -273,7 +274,13 @@ loadGLTFNoCache(
 // 3. Cottage closer to the campfire — cottage.glb placed directly over the enterable interior shell
 
 // 3. Cottage — loaded & built via cottage.js
-loadCottage(scene, gltfLoader, getTerrainHeight, PLAYER_HEIGHT, reportAssetError);
+loadCottage(scene, gltfLoader, getTerrainHeight, PLAYER_HEIGHT, reportAssetError, (spawn) => {
+  if (!spawn) return;
+  setCottageInside(true);
+  playerRig.position.set(spawn.x, spawn.y, spawn.z);
+  desktopYaw = spawn.yaw;
+  desktopPitch = -0.08;
+});
 
 // =========================================================================
 // SKY: SUN, MOON, STARS & DAY/NIGHT LIGHTING CYCLE
