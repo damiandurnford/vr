@@ -10,6 +10,44 @@ let fpEmberData = [];
 let doorPivot = null;
 let doorAngle = 0;
 let wasInsideCottage = false;
+let chestLidPivot = null;
+let chestLidAngle = 0;
+let chestLocalPos = null;
+let chestGlowLight = null;
+let ottomanLidPivot = null;
+let ottomanLidAngle = 0;
+const ottomanLocalPos = { x: -0.22, z: 0.85 };
+
+export function updateCottageChest(dt, playerRig) {
+  if (!cottageInteriorBounds) return;
+  const sb = cottageInteriorBounds;
+  const dx = playerRig.position.x - sb.cx;
+  const dz = playerRig.position.z - sb.cz;
+  const lx = dx * sb.cos - dz * sb.sin;
+  const lz = dx * sb.sin + dz * sb.cos;
+  const currentFeetY = playerRig.position.y;
+  const downstairs = currentFeetY < sb.baseY + sb.upperY - 0.65;
+
+  if (chestLidPivot && chestLocalPos) {
+    const dist = Math.hypot(lx - chestLocalPos.x, lz - chestLocalPos.z);
+    const open = downstairs && dist < 2.6;
+    const target = open ? -1.85 : 0.0; // swing lid backward on rear hinge (~106 deg)
+    chestLidAngle += (target - chestLidAngle) * (1 - Math.exp(-5.5 * dt));
+    chestLidPivot.rotation.x = chestLidAngle;
+    if (chestGlowLight) {
+      const openFrac = THREE.MathUtils.clamp(-chestLidAngle / 1.85, 0, 1);
+      chestGlowLight.intensity = 2.6 * openFrac;
+    }
+  }
+
+  if (ottomanLidPivot) {
+    const oDist = Math.hypot(lx - ottomanLocalPos.x, lz - ottomanLocalPos.z);
+    const oOpen = !downstairs && oDist < 2.35;
+    const oTarget = oOpen ? -1.75 : 0.0; // swing ottoman lid open backward
+    ottomanLidAngle += (oTarget - ottomanLidAngle) * (1 - Math.exp(-5.5 * dt));
+    ottomanLidPivot.rotation.x = ottomanLidAngle;
+  }
+}
 
 export function setCottageInside(val) {
   wasInsideCottage = Boolean(val);
@@ -54,7 +92,7 @@ export function updateCottageFireplace(elapsedSec) {
     for (let i = 0; i < fpEmberData.length; i++) {
       const e = fpEmberData[i];
       const life = (elapsedSec * e.speed + e.phase) % 1.0;
-      const y = 0.22 + life * 2.15;
+      const y = 0.22 + life * 1.18; // stay cleanly inside firebox below the mantel
       const wobble = Math.sin(elapsedSec * 3.8 + e.phase * 14.0) * 0.08 * life;
       pos.setXYZ(i, e.baseX + wobble, y, e.baseZ + Math.cos(elapsedSec * 2.9 + e.phase * 11.0) * 0.14 * life);
     }
@@ -62,7 +100,7 @@ export function updateCottageFireplace(elapsedSec) {
   }
 }
 
-function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottageMesh) {
+function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottageMesh, gltfLoader, reportAssetError) {
   const group = new THREE.Group();
   // Small forward shift (+Z local) aligns cleanly behind cottage.glb's front arch without clipping pots
   const zOffset = cD * 0.02;
@@ -75,7 +113,7 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage
 
   // Paper-thin walls (4cm); compact depth keeps back wall safely inside cottage.glb's curved rear
   const inW = cW * 0.66;
-  const inD = cD * 0.46;
+  const inD = cD * 0.43; // slightly shallower front-to-back
   const halfW = inW * 0.5;
   const halfD = inD * 0.5;
   const wallT = 0.04; // paper-thin walls
@@ -94,12 +132,33 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage
   const doorArcEnd = Math.PI - doorArcStart;
   const doorFloorHalfW = doorRx * Math.sqrt(1 - (doorArchOffset / doorRy) * (doorArchOffset / doorRy));
 
+  // Textures loaded from ./assets/
+  const texLoader = new THREE.TextureLoader();
+  function loadRepeatTex(url, rx, ry) {
+    const t = texLoader.load(url);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(rx, ry);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+  const brickTex = loadRepeatTex('./assets/brickwall.jpg', 2.0, 2.0);
+  const brickWallBump = loadRepeatTex('./assets/brickwall.jpg', 0.35, 0.35);
+  const pineTex = loadRepeatTex('./assets/pinegrain.jpeg', 2.0, 2.0);
+  const darkWoodTex = loadRepeatTex('./assets/woodgrain.jpg', 1.5, 1.5);
+
   // Materials
-  const plasterMat = new THREE.MeshStandardMaterial({ color: 0xe6ddd0, roughness: 0.92, side: THREE.DoubleSide });
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8d8982, roughness: 0.90 });
-  const hearthStoneMat = new THREE.MeshStandardMaterial({ color: 0x625f5a, roughness: 0.94 });
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.85 });
-  const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x3b2517, roughness: 0.88 });
+  const plasterMat = new THREE.MeshStandardMaterial({
+    color: 0xf0e8dc,
+    bumpMap: brickWallBump,
+    bumpScale: 0.045,
+    roughness: 0.93,
+    side: THREE.DoubleSide
+  });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xa09c96, map: brickTex, bumpMap: brickTex, bumpScale: 0.05, roughness: 0.90 });
+  const hearthStoneMat = new THREE.MeshStandardMaterial({ color: 0x77736e, map: brickTex, bumpMap: brickTex, bumpScale: 0.06, roughness: 0.94 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0xb9926d, map: pineTex, roughness: 0.82 });
+  const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x7a563b, map: darkWoodTex, roughness: 0.86 });
   const emberMat = new THREE.MeshStandardMaterial({
     color: 0xff6b1a,
     emissive: 0xff4500,
@@ -354,7 +413,7 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage
   group.add(doorPivot);
 
   // 3. Paper-thin Right wall (+X) with front-right 2x3 window cutout
-  const rightWinZ = inD * 0.22;
+  const rightWinZ = inD * 0.22 + 0.32; // shifted a foot to the right
   const rightWinW = 0.94;
   const rightWinH = 1.24;
   const rightWinCenterY = winBottomY + (rightWinH - rightWinW * 0.5) * 0.5;
@@ -563,7 +622,7 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage
   const bedRoom = new THREE.Group();
   bedRoom.position.set(0, upperY, 0);
 
-  const oakMat = new THREE.MeshStandardMaterial({ color: 0x5d3d24, roughness: 0.80 });
+  const oakMat = new THREE.MeshStandardMaterial({ color: 0xa67c56, map: pineTex, roughness: 0.78 });
   const quiltGreenMat = new THREE.MeshStandardMaterial({ color: 0x3f6b3c, roughness: 0.92 });
   const quiltGoldMat = new THREE.MeshStandardMaterial({ color: 0xc89d42, roughness: 0.88 });
   const creamMat = new THREE.MeshStandardMaterial({ color: 0xf1e8d6, roughness: 0.95 });
@@ -654,19 +713,27 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage
   }
   bedRoom.add(bed);
 
-  // Carved oak blanket chest at foot of the bed
+  // Carved oak blanket chest / ottoman at foot of the bed (hinged opening lid!)
   const chest = new THREE.Group();
-  chest.position.set(-0.22, 0, 0.85);
+  chest.position.set(ottomanLocalPos.x, 0, ottomanLocalPos.z);
   chest.rotation.y = Math.PI * 0.5;
   const chestBody = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.48, 0.48), oakMat);
   chestBody.position.y = 0.24;
   chest.add(chestBody);
+  // Inner folded green quilt revealed when lid swings open
+  const insideBlanket = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.08, 0.36), quiltGreenMat);
+  insideBlanket.position.y = 0.46;
+  chest.add(insideBlanket);
+  // Hinged lid pivoted at rear edge (-Z)
+  ottomanLidPivot = new THREE.Group();
+  ottomanLidPivot.position.set(0, 0.48, -0.24);
   const chestLid = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.10, 0.52), darkWoodMat);
-  chestLid.position.y = 0.52;
-  chest.add(chestLid);
+  chestLid.position.set(0, 0.05, 0.24);
+  ottomanLidPivot.add(chestLid);
   const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.12, 0.05), brassMat);
-  clasp.position.set(0, 0.46, 0.25);
-  chest.add(clasp);
+  clasp.position.set(0, 0.01, 0.50);
+  ottomanLidPivot.add(clasp);
+  chest.add(ottomanLidPivot);
   bedRoom.add(chest);
 
   // Bedside table with glowing brass lantern & small book stack
@@ -888,6 +955,118 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage
   addChair(tableX - 0.88, tableZ, Math.PI * 0.5);
   addChair(tableX + 0.88, tableZ, -Math.PI * 0.5);
 
+  // Treasure chest (./chest.glb) tucked to the left of the fireplace, under the back-wall stairs
+  const underStairChestX = halfW - wallT - 2.05; // shifted further left under the stairs
+  const underStairChestZ = -halfD + wallT + 0.98; // clear of the back wall
+  chestLocalPos = { x: underStairChestX, z: underStairChestZ };
+  if (gltfLoader) {
+    gltfLoader.load(
+      './assets/chest.glb',
+      (gltf) => {
+        try {
+          const chestModel = gltf.scene;
+          chestModel.updateMatrixWorld(true);
+
+          let srcMesh = null;
+          chestModel.traverse((ch) => { if (!srcMesh && ch.isMesh) srcMesh = ch; });
+          if (!srcMesh || !srcMesh.geometry) return;
+
+          const geom = srcMesh.geometry;
+          const posAttr = geom.attributes.position;
+          const indexAttr = geom.index;
+          const splitY = 0.495; // exact horizontal seam between chest base and domed lid
+
+          const baseIndices = [];
+          const lidIndices = [];
+          const triCount = indexAttr ? indexAttr.count / 3 : posAttr.count / 3;
+          for (let t = 0; t < triCount; t++) {
+            const a = indexAttr ? indexAttr.getX(t * 3) : t * 3;
+            const b = indexAttr ? indexAttr.getX(t * 3 + 1) : t * 3 + 1;
+            const c = indexAttr ? indexAttr.getX(t * 3 + 2) : t * 3 + 2;
+            const avgY = (posAttr.getY(a) + posAttr.getY(b) + posAttr.getY(c)) / 3;
+            if (avgY >= splitY) {
+              lidIndices.push(a, b, c);
+            } else {
+              baseIndices.push(a, b, c);
+            }
+          }
+
+          const baseGeo = geom.clone();
+          baseGeo.setIndex(baseIndices);
+          const lidGeo = geom.clone();
+          lidGeo.setIndex(lidIndices);
+
+          const cMat = Array.isArray(srcMesh.material) ? srcMesh.material[0].clone() : srcMesh.material.clone();
+          cMat.side = THREE.DoubleSide;
+
+          const cBox = new THREE.Box3().setFromObject(chestModel);
+          const cSize = new THREE.Vector3();
+          const cCenter = new THREE.Vector3();
+          cBox.getSize(cSize);
+          cBox.getCenter(cCenter);
+          const targetW = 1.15;
+          const s = targetW / Math.max(cSize.x, cSize.z, 0.001);
+
+          const chestWrap = new THREE.Group();
+          chestWrap.position.set(underStairChestX, 0, underStairChestZ);
+
+          const scaledGroup = new THREE.Group();
+          scaledGroup.scale.setScalar(s);
+          scaledGroup.position.set(-cCenter.x * s, -cBox.min.y * s, -cCenter.z * s);
+
+          const baseMesh = new THREE.Mesh(baseGeo, cMat);
+          scaledGroup.add(baseMesh);
+
+          // Rear hinge pivot along the seam at the back edge of the chest (-Z)
+          const hingeZ = cBox.min.z + 0.02;
+          chestLidPivot = new THREE.Group();
+          chestLidPivot.position.set(cCenter.x, splitY, hingeZ);
+          const lidMesh = new THREE.Mesh(lidGeo, cMat);
+          lidMesh.position.set(-cCenter.x, -splitY, -hingeZ);
+          chestLidPivot.add(lidMesh);
+          scaledGroup.add(chestLidPivot);
+
+          // Dark-wood inner liner & warm gold coin treasure revealed when lid swings open
+          const innerW = cSize.x * 0.86;
+          const innerD = cSize.z * 0.80;
+          const goldMat = new THREE.MeshStandardMaterial({
+            color: 0xffc83b,
+            emissive: 0x8a5800,
+            emissiveIntensity: 0.45,
+            roughness: 0.25,
+            metalness: 0.90
+          });
+          const liner = new THREE.Mesh(
+            new THREE.BoxGeometry(innerW, splitY * 0.78, innerD),
+            new THREE.MeshStandardMaterial({ color: 0x26170c, roughness: 0.95 })
+          );
+          liner.position.set(cCenter.x, splitY * 0.40, cCenter.z);
+          scaledGroup.add(liner);
+
+          // Glittering coin mound inside the base
+          const coinPile = new THREE.Mesh(
+            new THREE.SphereGeometry(innerD * 0.52, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+            goldMat
+          );
+          coinPile.scale.set((innerW / innerD) * 0.92, 0.36, 0.92);
+          coinPile.position.set(cCenter.x, splitY * 0.76, cCenter.z);
+          scaledGroup.add(coinPile);
+
+          chestGlowLight = new THREE.PointLight(0xffcb52, 0.0, 3.8, 1.8);
+          chestGlowLight.position.set(cCenter.x, splitY + 0.32, cCenter.z);
+          scaledGroup.add(chestGlowLight);
+
+          chestWrap.add(scaledGroup);
+          living.add(chestWrap);
+        } catch (err) {
+          if (reportAssetError) reportAssetError('chest.glb', err);
+        }
+      },
+      undefined,
+      (err) => { if (reportAssetError) reportAssetError('chest.glb', err); }
+    );
+  }
+
   group.add(living);
 
   scene.add(group);
@@ -991,14 +1170,15 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage
       { level: 'down', minX: fpX - 0.55, maxX: halfW, minZ: fpZ - 0.90, maxZ: fpZ + 0.90 },
       { level: 'down', minX: -halfW, maxX: shelfX + 0.25, minZ: shelfZ - 0.68, maxZ: shelfZ + 0.68 },
       { level: 'down', minX: kX - kWidth * 0.52, maxX: kX + kWidth * 0.52, minZ: kZ - kDepth * 0.56, maxZ: halfD },
-      { level: 'down', minX: tableX - 0.72, maxX: tableX + 0.72, minZ: tableZ - 0.72, maxZ: tableZ + 0.72 }
+      { level: 'down', minX: tableX - 0.72, maxX: tableX + 0.72, minZ: tableZ - 0.72, maxZ: tableZ + 0.72 },
+      { level: 'down', minX: underStairChestX - 0.62, maxX: underStairChestX + 0.62, minZ: underStairChestZ - 0.45, maxZ: underStairChestZ + 0.45 }
     ]
   };
 }
 
 export function loadCottage(scene, gltfLoader, getTerrainHeight, PLAYER_HEIGHT, reportAssetError, onReady) {
   gltfLoader.load(
-    './cottage.glb',
+    './assets/cottage.glb',
     (gltf) => {
       try {
         const cottage = gltf.scene;
@@ -1030,7 +1210,7 @@ export function loadCottage(scene, gltfLoader, getTerrainHeight, PLAYER_HEIGHT, 
         const cD = size.z * scale;
         const cH = targetHeight;
 
-        buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage);
+        buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage, gltfLoader, reportAssetError);
         if (typeof onReady === 'function') onReady(getCottageBedroomSpawn());
       } catch (err) {
         reportAssetError('cottage.glb', err);

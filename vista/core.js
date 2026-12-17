@@ -16,15 +16,16 @@ import {
   updateOcean,
   updateVolcanoPlume,
   updateUnderwater
-} from './terrain.js?v=0.23';
+} from './terrain.js?v=0.27';
 import {
   cottagePos,
   loadCottage,
   updateCottageFireplace,
   updateCottageDoor,
+  updateCottageChest,
   setCottageInside,
   applyCottagePhysics
-} from './cottage.js?v=0.23';
+} from './cottage.js?v=0.27';
 
 // =========================================================================
 // WORLD CONFIGURATION
@@ -39,7 +40,7 @@ const UNDERWATER_SPEED_MULT = 0.48;// Slower movement underwater
 const SNAP_TURN_RAD = THREE.MathUtils.degToRad(15); // Locked 15° snap turn
 const JUMP_VELOCITY = 7.6;         // Jump impulse (m/s)
 const GRAVITY = 18.0;              // Gravity (m/s^2)
-const DAY_CYCLE_SECONDS = 75.0;    // Full Sun & Moon cycle duration (seconds)
+const DAY_CYCLE_SECONDS = 600.0;   // Full Sun & Moon cycle duration (seconds, 10 min)
 
 const assetStatusEl = document.getElementById('asset-status');
 const assetErrors = [];
@@ -102,7 +103,7 @@ const mixers = [];
 
 // 1. Oak Tree
 loadGLTFNoCache(
-  './oaktree.glb',
+  './assets/oaktree.glb',
   (gltf) => {
     try {
       const root = gltf.scene;
@@ -224,7 +225,7 @@ function updateEmbers(dt, elapsedSec) {
 }
 
 loadGLTFNoCache(
-  './campfire.glb',
+  './assets/campfire.glb',
   (gltf) => {
     try {
       const fireRoot = gltf.scene;
@@ -272,6 +273,103 @@ loadGLTFNoCache(
 );
 
 // 3. Cottage closer to the campfire — cottage.glb placed directly over the enterable interior shell
+
+const campSeats = [];
+(function buildCampfireSeats() {
+  const texLoader = new THREE.TextureLoader();
+
+  // Right third of woodtextures.jpg: X-braced wooden crate
+  const crateTex = texLoader.load('./assets/woodtextures.jpg');
+  crateTex.colorSpace = THREE.SRGBColorSpace;
+  crateTex.wrapS = THREE.ClampToEdgeWrapping;
+  crateTex.wrapT = THREE.ClampToEdgeWrapping;
+  crateTex.repeat.set(1 / 3, 1);
+  crateTex.offset.set(2 / 3, 0);
+
+  // Middle third of woodtextures.jpg: dark tree bark
+  const barkTex = texLoader.load('./assets/woodtextures.jpg');
+  barkTex.colorSpace = THREE.SRGBColorSpace;
+  barkTex.wrapS = THREE.ClampToEdgeWrapping;
+  barkTex.wrapT = THREE.ClampToEdgeWrapping;
+  barkTex.repeat.set(1 / 3, 1);
+  barkTex.offset.set(1 / 3, 0);
+
+  // Procedural concentric ring texture for top/bottom of upright log
+  const ringCanvas = document.createElement('canvas');
+  ringCanvas.width = 256;
+  ringCanvas.height = 256;
+  const rctx = ringCanvas.getContext('2d');
+  rctx.fillStyle = '#a4774c';
+  rctx.fillRect(0, 0, 256, 256);
+  for (let r = 122; r >= 6; r -= 7) {
+    rctx.beginPath();
+    rctx.arc(128, 128, r, 0, Math.PI * 2);
+    rctx.strokeStyle = r % 14 === 0 ? '#7d5533' : '#bc8f61';
+    rctx.lineWidth = r > 110 ? 10 : 2.5;
+    rctx.stroke();
+  }
+  rctx.beginPath();
+  rctx.arc(128, 128, 123, 0, Math.PI * 2);
+  rctx.strokeStyle = '#3b281a';
+  rctx.lineWidth = 10;
+  rctx.stroke();
+  const ringTex = new THREE.CanvasTexture(ringCanvas);
+  ringTex.colorSpace = THREE.SRGBColorSpace;
+
+  // Sittable wooden crate
+  const crateX = campfirePos.x - 1.95;
+  const crateZ = campfirePos.z + 1.15;
+  const crateY = getTerrainHeight(crateX, crateZ);
+  const crateH = 0.56;
+  const crateW = 0.68;
+  const crateMat = new THREE.MeshStandardMaterial({
+    map: crateTex,
+    roughness: 0.88,
+    metalness: 0.04,
+  });
+  const crateMesh = new THREE.Mesh(new THREE.BoxGeometry(crateW, crateH, crateW), crateMat);
+  crateMesh.position.set(crateX, crateY + crateH * 0.5 - 0.03, crateZ);
+  crateMesh.rotation.y = Math.atan2(campfirePos.x - crateX, campfirePos.z - crateZ) + 0.22;
+  crateMesh.castShadow = true;
+  crateMesh.receiveShadow = true;
+  scene.add(crateMesh);
+  colliders.push({ x: crateX, z: crateZ, r: 0.42 });
+  campSeats.push({
+    x: crateX,
+    z: crateZ,
+    topY: crateY + crateH - 0.03,
+    yaw: Math.atan2(crateX - campfirePos.x, crateZ - campfirePos.z),
+  });
+
+  // Sittable upright wooden log
+  const logX = campfirePos.x + 1.85;
+  const logZ = campfirePos.z + 1.35;
+  const logY = getTerrainHeight(logX, logZ);
+  const logH = 0.56;
+  const logGeo = new THREE.CylinderGeometry(0.28, 0.31, logH, 18);
+  const barkMat = new THREE.MeshStandardMaterial({
+    map: barkTex,
+    roughness: 0.94,
+    metalness: 0.02,
+  });
+  const ringMat = new THREE.MeshStandardMaterial({
+    map: ringTex,
+    roughness: 0.85,
+    metalness: 0.02,
+  });
+  const logMesh = new THREE.Mesh(logGeo, [barkMat, ringMat, ringMat]);
+  logMesh.position.set(logX, logY + logH * 0.5 - 0.03, logZ);
+  logMesh.castShadow = true;
+  logMesh.receiveShadow = true;
+  scene.add(logMesh);
+  colliders.push({ x: logX, z: logZ, r: 0.34 });
+  campSeats.push({
+    x: logX,
+    z: logZ,
+    topY: logY + logH - 0.03,
+    yaw: Math.atan2(logX - campfirePos.x, logZ - campfirePos.z),
+  });
+})();
 
 // 3. Cottage — loaded & built via cottage.js
 loadCottage(scene, gltfLoader, getTerrainHeight, PLAYER_HEIGHT, reportAssetError, (spawn) => {
@@ -859,6 +957,17 @@ let isUnderwater = false;
 const seatedBtn = document.getElementById('seated-btn');
 function setSeatedMode(val) {
   isSeated = val;
+  if (isSeated && typeof campSeats !== 'undefined' && typeof playerRig !== 'undefined') {
+    for (const s of campSeats) {
+      const dist = Math.hypot(playerRig.position.x - s.x, playerRig.position.z - s.z);
+      if (dist < 1.85) {
+        playerRig.position.x = s.x;
+        playerRig.position.z = s.z;
+        playerRig.rotation.y = s.yaw;
+        break;
+      }
+    }
+  }
   if (seatedBtn) {
     seatedBtn.textContent = isSeated ? 'Seated (C)' : 'Standing (C)';
     seatedBtn.classList.toggle('active', isSeated);
@@ -1189,6 +1298,7 @@ renderer.setAnimationLoop((now) => {
   updateVolcanoPlume(dt, elapsedSec);
   updateUnderwater(dt, elapsedSec);
   updateCottageDoor(dt, playerRig);
+  updateCottageChest(dt, playerRig);
   updatePlayer(dt);
 
   renderer.render(scene, camera);
