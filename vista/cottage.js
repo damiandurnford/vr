@@ -21,23 +21,26 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY) {
   group.position.set(posX, groundY, posZ);
   group.rotation.y = rotY;
 
-  // Inner room dimensions preserved; paper-thin walls keep interior spacious & cleanly inside cottage.glb
-  const inW = cW * 0.68;
-  const inD = cD * 0.56;
+  // Paper-thin walls (4cm); tighter front-to-back depth so nothing pokes out of cottage.glb
+  const inW = cW * 0.66;
+  const inD = cD * 0.44;
   const halfW = inW * 0.5;
   const halfD = inD * 0.5;
   const wallT = 0.04; // paper-thin walls
-  const floorY = 0.78;
-  const upperY = floorY + 3.45;
-  const wallH = upperY + 2.85; // full walls rising well above upstairs windows, capped by ceiling
+  const floorY = 0.94; // raised slightly
+  const upperY = floorY + 3.85; // raised downstairs ceiling for generous headroom
+  const wallH = upperY + 0.35; // lower vertical walls matching exterior eave line
+  const gableH = 2.85; // pitched apex roof rising from wallH to ridge
+  const apexY = wallH + gableH;
 
-  // Rounded circular front doorway (matches cottage.glb arch)
+  // Taller oval front doorway (matches cottage.glb tall arched frame)
   const doorX = inW * 0.08;
-  const doorR = 1.52;
-  const doorArchOffset = 0.92; // circle center height above floorY
-  const doorArcStart = -Math.asin(doorArchOffset / doorR);
+  const doorRx = 1.48;
+  const doorRy = 2.08;
+  const doorArchOffset = 1.05; // ellipse center height above floorY
+  const doorArcStart = -Math.asin(doorArchOffset / doorRy);
   const doorArcEnd = Math.PI - doorArcStart;
-  const doorFloorHalfW = Math.sqrt(doorR * doorR - doorArchOffset * doorArchOffset);
+  const doorFloorHalfW = doorRx * Math.sqrt(1 - (doorArchOffset / doorRy) * (doorArchOffset / doorRy));
 
   // Materials
   const plasterMat = new THREE.MeshStandardMaterial({ color: 0xe6ddd0, roughness: 0.92, side: THREE.DoubleSide });
@@ -154,22 +157,23 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY) {
   frontWallShape.moveTo(-halfW, 0);
   frontWallShape.lineTo(halfW, 0);
   frontWallShape.lineTo(halfW, wallH);
+  frontWallShape.lineTo(0, apexY);
   frontWallShape.lineTo(-halfW, wallH);
   frontWallShape.closePath();
 
   const doorHole = new THREE.Path();
-  const dStartX = doorX + Math.cos(doorArcStart) * doorR;
-  const dEndX = doorX + Math.cos(doorArcEnd) * doorR;
+  const dStartX = doorX + Math.cos(doorArcStart) * doorRx;
+  const dEndX = doorX + Math.cos(doorArcEnd) * doorRx;
   doorHole.moveTo(dEndX, floorY);
   doorHole.lineTo(dStartX, floorY);
-  doorHole.absarc(doorX, floorY + doorArchOffset, doorR, doorArcStart, doorArcEnd, false);
+  doorHole.absellipse(doorX, floorY + doorArchOffset, doorRx, doorRy, doorArcStart, doorArcEnd, false, 0);
   doorHole.closePath();
   frontWallShape.holes.push(doorHole);
 
-  // Upper dormer window dimensions (attached flush into front +Z and back -Z walls)
+  // Upper dormer window dimensions (attached flush inside front +Z and back -Z apex gables)
   const dWinW = 1.18;
   const dWinH = 0.84;
-  const dormerBottomY = upperY + 0.96;
+  const dormerBottomY = upperY + 0.52;
   const dormerCenterY = dormerBottomY + (dWinH - dWinW * 0.5) * 0.5;
 
   frontWallShape.holes.push(makeArchHole(frontWinX, frontWinBottomY, frontWinW, frontWinH));
@@ -187,23 +191,33 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY) {
   frontWin.position.set(frontWinX, frontWinCenterY, halfD);
   group.add(frontWin);
 
-  // Tweaked rounded circular interior door frame: tighter stone voussoirs radiating cleanly along the circle
-  const archCount = 19;
+  // Tall oval interior door frame: stone voussoirs & uniform TubeGeometry dark-wood arch ring
+  const archCount = 21;
   for (let i = 0; i < archCount; i++) {
     const a = doorArcStart + (i / (archCount - 1)) * (doorArcEnd - doorArcStart);
-    const bx = doorX + Math.cos(a) * (doorR + 0.09);
-    const by = floorY + doorArchOffset + Math.sin(a) * (doorR + 0.09);
+    const bx = doorX + Math.cos(a) * (doorRx + 0.10);
+    const by = floorY + doorArchOffset + Math.sin(a) * (doorRy + 0.10);
+    const tx = -doorRx * Math.sin(a);
+    const ty = doorRy * Math.cos(a);
     const block = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.20, wallT + 0.12), stoneMat);
     block.position.set(bx, by, halfD - wallT * 0.5 - 0.01);
-    block.rotation.z = a - Math.PI / 2;
+    block.rotation.z = Math.atan2(ty, tx);
     group.add(block);
   }
+  const archPts = [];
+  const archSegs = 40;
+  for (let i = 0; i <= archSegs; i++) {
+    const a = doorArcStart + (i / archSegs) * (doorArcEnd - doorArcStart);
+    archPts.push(new THREE.Vector3(
+      doorX + Math.cos(a) * (doorRx + 0.01),
+      floorY + doorArchOffset + Math.sin(a) * (doorRy + 0.01),
+      halfD - wallT * 0.5 - 0.01
+    ));
+  }
   const innerArchRing = new THREE.Mesh(
-    new THREE.TorusGeometry(doorR + 0.01, 0.08, 12, 42, doorArcEnd - doorArcStart),
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archPts), 44, 0.075, 10, false),
     darkWoodMat
   );
-  innerArchRing.position.set(doorX, floorY + doorArchOffset, halfD - wallT * 0.5 - 0.01);
-  innerArchRing.rotation.z = doorArcStart;
   group.add(innerArchRing);
 
   const threshold = new THREE.Mesh(new THREE.BoxGeometry(doorFloorHalfW * 2 + 0.20, 0.06, wallT + 0.16), stoneMat);
@@ -237,11 +251,12 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY) {
   rightWin.position.set(halfW, rightWinCenterY, rightWinZ);
   group.add(rightWin);
 
-  // 4. Paper-thin Back wall (-Z) with cutout for upstairs dormer window
+  // 4. Paper-thin Back wall (-Z) with apex gable & cutout for upstairs dormer window
   const backWallShape = new THREE.Shape();
   backWallShape.moveTo(-halfW, 0);
   backWallShape.lineTo(halfW, 0);
   backWallShape.lineTo(halfW, wallH);
+  backWallShape.lineTo(0, apexY);
   backWallShape.lineTo(-halfW, wallH);
   backWallShape.closePath();
   backWallShape.holes.push(makeArchHole(0, dormerBottomY, dWinW, dWinH));
@@ -369,10 +384,16 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY) {
   backDormerWin.position.set(0, dormerCenterY, -halfD);
   group.add(backDormerWin);
 
-  // Flat ceiling capping off the full-height walls above the upstairs windows
-  const topCeiling = new THREE.Mesh(new THREE.BoxGeometry(inW + 0.04, 0.12, inD + 0.04), plasterMat);
-  topCeiling.position.set(0, wallH + 0.06, 0);
-  group.add(topCeiling);
+  // Pitched apex roof panels meeting at the ridge (tapers cleanly inside cottage.glb's thatched roof)
+  const slopeLen = Math.hypot(halfW, gableH) + 0.08;
+  const slopeAngle = Math.atan2(gableH, halfW);
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x4b311e, roughness: 0.90, side: THREE.DoubleSide });
+  for (const side of [-1, 1]) {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.06, inD + 0.04), roofMat);
+    panel.position.set(side * halfW * 0.5, wallH + gableH * 0.5, 0);
+    panel.rotation.z = -side * slopeAngle;
+    group.add(panel);
+  }
 
   const interiorLight = new THREE.PointLight(0xffcf8b, 4.2, 12, 1.6);
   interiorLight.position.set(0, floorY + 2.85, 0);
@@ -396,7 +417,7 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY) {
     floorY,
     upperY,
     doorX,
-    doorR,
+    doorR: doorRx,
     doorWalkHalfW: Math.max(0.95, doorFloorHalfW - 0.08),
     stepDepth,
     stepW,
