@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Vista VR — v0.15</title>
+  <title>Vista VR — v0.16</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     html, body {
@@ -133,7 +133,7 @@
 </head>
 <body>
   <div id="center-overlay">
-    <div id="title-pill">VISTA <span style="opacity:0.65">v0.15</span> • <span id="time-label">Day</span></div>
+    <div id="title-pill">VISTA <span style="opacity:0.65">v0.16</span> • <span id="time-label">Day</span></div>
     <div id="asset-status"></div>
     <div class="overlay-btns">
       <button id="vr-btn">Checking WebXR...</button>
@@ -1125,20 +1125,23 @@
       group.position.set(posX, groundY, posZ);
       group.rotation.y = rotY;
 
-      // Sized strictly inside cottage.glb so zero interior corners or ceiling edges poke out
+      // Sized strictly inside cottage.glb so zero interior corners poke out; reduced front-to-back depth
       const inW = cW * 0.68;
-      const inD = cD * 0.68;
+      const inD = cD * 0.56;
       const halfW = inW * 0.5;
       const halfD = inD * 0.5;
       const wallT = 0.22;
-      const floorY = 0.58; // 3 stone steps up from ground
-      const wallH = cH * 0.39;
-      const upperY = floorY + 2.95;
+      const floorY = 0.78; // raised slightly with 3 stone steps up from ground
+      const wallH = cH * 0.44;
+      const upperY = floorY + 3.45; // raised downstairs ceiling
 
-      // Front door shifted slightly right of center to match cottage.glb exterior doorway
+      // Larger rounded/circular front doorway shifted slightly right of center (exterior view)
       const doorX = inW * 0.08;
-      const doorR = 0.96;
-      const doorStraightH = 1.28;
+      const doorR = 1.52;
+      const doorArchOffset = 0.92; // circle center height above floorY
+      const doorArcStart = -Math.asin(doorArchOffset / doorR);
+      const doorArcEnd = Math.PI - doorArcStart;
+      const doorFloorHalfW = Math.sqrt(doorR * doorR - doorArchOffset * doorArchOffset);
 
       // Interior materials
       const plasterMat = new THREE.MeshStandardMaterial({ color: 0xe6ddd0, roughness: 0.92, side: THREE.DoubleSide });
@@ -1250,12 +1253,13 @@
       groundFloor.position.y = floorY + 0.01;
       group.add(groundFloor);
 
-      // 2. Front wall (+Z) with arched doorway cutout (doorX) + lower-left 2x3 window cutout
-      const frontWinX = -inW * 0.29;
+      // 2. Front wall (+Z) with LARGE ROUNDED circular doorway cutout + front window (up & right from inside)
+      const frontWinX = -inW * 0.345; // shifted right from inside (-X)
       const frontWinW = 0.92;
       const frontWinH = 1.24;
       const winBottomY = floorY + 0.92;
-      const winCenterY = winBottomY + (frontWinH - frontWinW * 0.5) * 0.5;
+      const frontWinBottomY = floorY + 1.24; // raised higher
+      const frontWinCenterY = frontWinBottomY + (frontWinH - frontWinW * 0.5) * 0.5;
 
       const frontWallShape = new THREE.Shape();
       frontWallShape.moveTo(-halfW, 0);
@@ -1264,17 +1268,18 @@
       frontWallShape.lineTo(-halfW, wallH);
       frontWallShape.closePath();
 
-      // Open circular/arched doorway hole
+      // Open rounded circular doorway hole matching cottage.glb arch
       const doorHole = new THREE.Path();
-      doorHole.moveTo(doorX - doorR, floorY);
-      doorHole.lineTo(doorX + doorR, floorY);
-      doorHole.lineTo(doorX + doorR, floorY + doorStraightH);
-      doorHole.absarc(doorX, floorY + doorStraightH, doorR, 0, Math.PI, false);
+      const dStartX = doorX + Math.cos(doorArcStart) * doorR;
+      const dEndX = doorX + Math.cos(doorArcEnd) * doorR;
+      doorHole.moveTo(dEndX, floorY);
+      doorHole.lineTo(dStartX, floorY);
+      doorHole.absarc(doorX, floorY + doorArchOffset, doorR, doorArcStart, doorArcEnd, false);
       doorHole.closePath();
       frontWallShape.holes.push(doorHole);
 
-      // Front lower-left window hole
-      frontWallShape.holes.push(makeArchHole(frontWinX, winBottomY, frontWinW, frontWinH));
+      // Front window hole (right of door when looking out from inside)
+      frontWallShape.holes.push(makeArchHole(frontWinX, frontWinBottomY, frontWinW, frontWinH));
 
       const frontWall = new THREE.Mesh(
         new THREE.ExtrudeGeometry(frontWallShape, { depth: wallT, bevelEnabled: false }),
@@ -1286,30 +1291,30 @@
       // Front window placed flush in cutout, facing inward (-Z) so indoor sill projects into the room
       const frontWin = createIndoorArchedWindow(frontWinW, frontWinH, 2, 3);
       frontWin.rotation.y = Math.PI;
-      frontWin.position.set(frontWinX, winCenterY, halfD);
+      frontWin.position.set(frontWinX, frontWinCenterY, halfD);
       group.add(frontWin);
 
-      // Circular/arched interior door frame matching the outside round doorway
-      const archCount = 13;
+      // Rounded circular interior door frame matching the outside curved archway
+      const archCount = 17;
       for (let i = 0; i < archCount; i++) {
-        const a = (i / (archCount - 1)) * Math.PI;
+        const a = doorArcStart + (i / (archCount - 1)) * (doorArcEnd - doorArcStart);
         const bx = doorX + Math.cos(a) * (doorR + 0.13);
-        const by = floorY + doorStraightH + Math.sin(a) * (doorR + 0.13);
-        const block = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, wallT + 0.14), stoneMat);
+        const by = floorY + doorArchOffset + Math.sin(a) * (doorR + 0.13);
+        const block = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, wallT + 0.14), stoneMat);
         block.position.set(bx, by, halfD - wallT * 0.5 - 0.02);
         block.rotation.z = a;
         group.add(block);
       }
-      for (const sx of [-1, 1]) {
-        const stoneJamb = new THREE.Mesh(new THREE.BoxGeometry(0.24, doorStraightH, wallT + 0.12), stoneMat);
-        stoneJamb.position.set(doorX + sx * (doorR + 0.12), floorY + doorStraightH * 0.5, halfD - wallT * 0.5 - 0.02);
-        group.add(stoneJamb);
+      // Smooth continuous curved dark-wood inner arch trim
+      const innerArchRing = new THREE.Mesh(
+        new THREE.TorusGeometry(doorR + 0.01, 0.085, 10, 36, doorArcEnd - doorArcStart),
+        darkWoodMat
+      );
+      innerArchRing.position.set(doorX, floorY + doorArchOffset, halfD - wallT * 0.5 - 0.01);
+      innerArchRing.rotation.z = doorArcStart;
+      group.add(innerArchRing);
 
-        const woodTrim = new THREE.Mesh(new THREE.BoxGeometry(0.08, doorStraightH, wallT + 0.06), darkWoodMat);
-        woodTrim.position.set(doorX + sx * (doorR - 0.02), floorY + doorStraightH * 0.5, halfD - wallT * 0.5 - 0.01);
-        group.add(woodTrim);
-      }
-      const threshold = new THREE.Mesh(new THREE.BoxGeometry(doorR * 2 + 0.16, 0.06, wallT + 0.14), stoneMat);
+      const threshold = new THREE.Mesh(new THREE.BoxGeometry(doorFloorHalfW * 2 + 0.24, 0.06, wallT + 0.16), stoneMat);
       threshold.position.set(doorX, floorY + 0.03, halfD - wallT * 0.5 - 0.02);
       group.add(threshold);
 
@@ -1360,8 +1365,8 @@
       }
 
       // 5. Three low stone steps up to the front arched doorway (aligned with doorX)
-      const stepW = doorR * 2 + 0.55;
-      const stepDepth = 0.42;
+      const stepW = doorFloorHalfW * 2 + 0.65;
+      const stepDepth = 0.44;
       const stepRise = floorY / 3;
       for (let i = 0; i < 3; i++) {
         const sh = (3 - i) * stepRise;
@@ -1372,8 +1377,8 @@
 
       // 6. Left-side (-X) staircase going up to the upper floor (clear of right-side window & fireplace)
       const stairW = 1.15;
-      const stairStartZ = halfD - 1.25;
-      const stairEndZ = -halfD + 1.40;
+      const stairStartZ = halfD - 1.05;
+      const stairEndZ = -halfD + 1.25;
       const stairLen = stairStartZ - stairEndZ;
       const stairCenterX = -halfW + wallT + stairW * 0.5 + 0.08;
 
@@ -1465,27 +1470,7 @@
 
       group.add(fpGroup);
 
-      // 8. Simplified interior-only dark-timber sloped ceiling tucked safely inside cottage.glb roof
-      const ceilBaseY = wallH - 0.06;
-      const ridgeY = cH * 0.78;
-      const ceilRunZ = halfD;
-      const slopeLen = Math.hypot(ceilRunZ, ridgeY - ceilBaseY);
-      const slopePitch = Math.atan2(ridgeY - ceilBaseY, ceilRunZ);
-
-      for (const sz of [-1, 1]) {
-        const slope = new THREE.Mesh(new THREE.PlaneGeometry(inW + 0.04, slopeLen), ceilingMat);
-        slope.position.set(0, (ceilBaseY + ridgeY) * 0.5, sz * (ceilRunZ * 0.5));
-        slope.rotation.x = sz > 0 ? Math.PI / 2 - slopePitch : -Math.PI / 2 + slopePitch;
-        group.add(slope);
-      }
-
-      // Exposed horizontal collar beams across the attic ceiling
-      for (const bz of [-halfD * 0.48, 0, halfD * 0.48]) {
-        const beam = new THREE.Mesh(new THREE.BoxGeometry(inW - 0.1, 0.16, 0.18), darkWoodMat);
-        beam.position.set(0, ceilBaseY + 1.95, bz);
-        group.add(beam);
-      }
-
+      // 8. Interior roof removed — left open to cottage.glb's sculpted roof above
       // Recessed upper dormer windows (front +Z and back -Z) — see-through 3x2 with indoor sills
       const dWinW = 1.18;
       const dWinH = 0.84;
@@ -1503,7 +1488,7 @@
 
       // Soft warm ceiling lantern for downstairs readability
       const interiorLight = new THREE.PointLight(0xffcf8b, 4.2, 12, 1.6);
-      interiorLight.position.set(0, floorY + 2.45, 0);
+      interiorLight.position.set(0, floorY + 2.85, 0);
       group.add(interiorLight);
 
       scene.add(group);
@@ -1523,6 +1508,7 @@
         upperY,
         doorX,
         doorR,
+        doorWalkHalfW: Math.max(0.85, doorFloorHalfW - 0.14),
         stepDepth,
         stepW,
         stairCenterX,
@@ -2347,14 +2333,14 @@
         let lx = dx * sb.cos - dz * sb.sin;
         let lz = dx * sb.sin + dz * sb.cos;
 
-        const inDoorX = Math.abs(lx - sb.doorX) < sb.doorR - PLAYER_RADIUS * 0.42;
+        const inDoorX = Math.abs(lx - sb.doorX) < sb.doorWalkHalfW;
         const outerX = sb.halfW + PLAYER_RADIUS * 0.65;
         const innerX = sb.halfW - sb.wallT - PLAYER_RADIUS * 0.60;
         const outerZ = sb.halfD + PLAYER_RADIUS * 0.65;
         const innerZ = sb.halfD - sb.wallT - PLAYER_RADIUS * 0.60;
         const wasInside = Math.abs(lx) <= innerX + 0.35 && Math.abs(lz) <= innerZ + 0.35;
 
-        // Solid perimeter wall push-out with OPEN circular/arched doorway at doorX on +Z front wall
+        // Solid perimeter wall push-out with OPEN rounded circular doorway at doorX on +Z front wall
         if (Math.abs(lx) < outerX && Math.abs(lz) < outerZ) {
           if (wasInside) {
             if (lx > innerX) lx = innerX;
@@ -2362,7 +2348,7 @@
             if (lz < -innerZ) lz = -innerZ;
             if (lz > innerZ && !inDoorX) lz = innerZ;
           } else {
-            const frontDoorOpen = inDoorX && lz > innerZ;
+            const frontDoorOpen = inDoorX && lz >= innerZ - 0.25;
             if (!frontDoorOpen) {
               const penX = outerX - Math.abs(lx);
               const penZ = outerZ - Math.abs(lz);
@@ -2378,7 +2364,7 @@
 
         // Compute walkable floor height: 3 front steps (aligned with doorX), ground floor, left-side stairs, upper floor
         const insideNow = Math.abs(lx) < sb.halfW - 0.1 && Math.abs(lz) < sb.halfD - 0.05;
-        const inFrontSteps = Math.abs(lx - sb.doorX) < sb.stepW * 0.5 && lz >= sb.halfD - 0.05 && lz <= sb.halfD + sb.stepDepth * 3;
+        const inFrontSteps = Math.abs(lx - sb.doorX) < sb.stepW * 0.55 && lz >= sb.halfD - 0.25 && lz <= sb.halfD + sb.stepDepth * 3 + 0.2;
         const currentFeetY = playerRig.position.y - vrSeatedOffset;
 
         if (inFrontSteps) {
