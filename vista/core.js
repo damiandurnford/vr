@@ -16,13 +16,13 @@ import {
   updateOcean,
   updateVolcanoPlume,
   updateUnderwater
-} from './terrain.js';
+} from './terrain.js?v=0.19';
 import {
   cottagePos,
   loadCottage,
   updateCottageFireplace,
   applyCottagePhysics
-} from './cottage.js';
+} from './cottage.js?v=0.19';
 
 // =========================================================================
 // WORLD CONFIGURATION
