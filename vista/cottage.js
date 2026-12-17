@@ -5,6 +5,8 @@ export const cottagePos = { x: 8.5, z: -7.5 };
 let cottageWrapper = null;
 let cottageInteriorBounds = null;
 let fireplaceLight = null;
+let fpEmberPoints = null;
+let fpEmberData = [];
 let doorPivot = null;
 let doorAngle = 0;
 let wasInsideCottage = false;
@@ -47,6 +49,17 @@ export function updateCottageFireplace(elapsedSec) {
   if (fireplaceLight) {
     fireplaceLight.intensity = 6.8 + Math.sin(elapsedSec * 11.7) * 1.1 + Math.cos(elapsedSec * 19.3) * 0.7;
   }
+  if (fpEmberPoints && fpEmberData.length > 0) {
+    const pos = fpEmberPoints.geometry.attributes.position;
+    for (let i = 0; i < fpEmberData.length; i++) {
+      const e = fpEmberData[i];
+      const life = (elapsedSec * e.speed + e.phase) % 1.0;
+      const y = 0.22 + life * 2.15;
+      const wobble = Math.sin(elapsedSec * 3.8 + e.phase * 14.0) * 0.08 * life;
+      pos.setXYZ(i, e.baseX + wobble, y, e.baseZ + Math.cos(elapsedSec * 2.9 + e.phase * 11.0) * 0.14 * life);
+    }
+    pos.needsUpdate = true;
+  }
 }
 
 function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottageMesh) {
@@ -72,11 +85,11 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage
   const gableH = 3.75; // taller pitched apex roof so you never bang your head climbing up
   const apexY = wallH + gableH;
 
-  // Oval front doorway: shifted slightly left from inside (+X) & slightly more rounded
-  const doorX = inW * 0.125;
-  const doorRx = 1.50;
-  const doorRy = 1.88;
-  const doorArchOffset = 0.96; // ellipse center height above floorY
+  // Oval front doorway: fractionally bigger, shifted slightly up & right from inside (-X)
+  const doorX = inW * 0.105;
+  const doorRx = 1.56;
+  const doorRy = 1.98;
+  const doorArchOffset = 1.02; // ellipse center height above floorY
   const doorArcStart = -Math.asin(doorArchOffset / doorRy);
   const doorArcEnd = Math.PI - doorArcStart;
   const doorFloorHalfW = doorRx * Math.sqrt(1 - (doorArchOffset / doorRy) * (doorArchOffset / doorRy));
@@ -489,6 +502,30 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage
   fireplaceLight.position.set(-0.42, 0.65, 0);
   fpGroup.add(fireplaceLight);
 
+  // Rising glowing embers drifting up the fireplace chimney
+  const EMBER_COUNT = 22;
+  const emberPositions = new Float32Array(EMBER_COUNT * 3);
+  fpEmberData = [];
+  for (let i = 0; i < EMBER_COUNT; i++) {
+    const baseX = -0.08 + Math.random() * 0.16;
+    const baseZ = (Math.random() - 0.5) * 0.55;
+    fpEmberData.push({ baseX, baseZ, speed: 0.28 + Math.random() * 0.34, phase: Math.random() });
+    emberPositions[i * 3] = baseX;
+    emberPositions[i * 3 + 1] = 0.25 + Math.random() * 1.8;
+    emberPositions[i * 3 + 2] = baseZ;
+  }
+  const fpEmberGeo = new THREE.BufferGeometry();
+  fpEmberGeo.setAttribute('position', new THREE.BufferAttribute(emberPositions, 3));
+  const fpEmberMat = new THREE.PointsMaterial({
+    color: 0xffaa33,
+    size: 0.09,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false
+  });
+  fpEmberPoints = new THREE.Points(fpEmberGeo, fpEmberMat);
+  fpGroup.add(fpEmberPoints);
+
   group.add(fpGroup);
 
   // 8. Upstairs arched windows attached flush to front (+Z) and back (-Z) walls
@@ -591,10 +628,16 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage
   const headBoard = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.92, 0.10), darkWoodMat);
   headBoard.position.set(0, 0.72, -1.04);
   bed.add(headBoard);
-  const headArch = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, 0.10, 20, 1, false, 0, Math.PI), darkWoodMat);
-  headArch.rotation.set(Math.PI / 2, 0, Math.PI / 2);
+  const headArchShape = new THREE.Shape();
+  headArchShape.moveTo(-0.76, 0);
+  headArchShape.absarc(0, 0, 0.76, 0, Math.PI, false);
+  headArchShape.closePath();
+  const headArch = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(headArchShape, { depth: 0.10, bevelEnabled: false }),
+    darkWoodMat
+  );
   headArch.scale.set(1, 0.42, 1);
-  headArch.position.set(0, 1.18, -1.04);
+  headArch.position.set(0, 1.18, -1.09);
   bed.add(headArch);
   const footBoard = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.62, 0.09), darkWoodMat);
   footBoard.position.set(0, 0.50, 1.04);
@@ -691,33 +734,7 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage
   desk.add(stool);
   bedRoom.add(desk);
 
-  // Cozy Hobbit bookshelf against the front-right corner packed with colorful books
-  const shelf = new THREE.Group();
-  shelf.position.set(2.15, 0, -0.15);
-  shelf.rotation.y = -Math.PI * 0.5;
-  const sBack = new THREE.Mesh(new THREE.BoxGeometry(1.12, 1.56, 0.06), darkWoodMat);
-  sBack.position.set(0, 0.78, -0.14);
-  shelf.add(sBack);
-  for (const sx of [-0.54, 0.54]) {
-    const side = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.56, 0.30), darkWoodMat);
-    side.position.set(sx, 0.78, 0);
-    shelf.add(side);
-  }
-  const bookColors = [0x8b2e2e, 0x2e5b4f, 0x2f436e, 0xb88933, 0x5c3754, 0x4b6e35];
-  for (let row = 0; row < 4; row++) {
-    const ry = 0.18 + row * 0.38;
-    const board = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.04, 0.30), oakMat);
-    board.position.set(0, ry, 0);
-    shelf.add(board);
-    for (let b = 0; b < 9; b++) {
-      const bh = 0.20 + ((b * 7 + row * 3) % 5) * 0.022;
-      const bMat = new THREE.MeshStandardMaterial({ color: bookColors[(b + row * 2) % bookColors.length], roughness: 0.85 });
-      const book = new THREE.Mesh(new THREE.BoxGeometry(0.082, bh, 0.20), bMat);
-      book.position.set(-0.40 + b * 0.10, ry + 0.02 + bh * 0.5, 0);
-      shelf.add(book);
-    }
-  }
-  bedRoom.add(shelf);
+
 
   // Potted Shire fern on the front-left corner
   const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.13, 0.28, 12), new THREE.MeshStandardMaterial({ color: 0xa45736, roughness: 0.88 }));
@@ -732,6 +749,146 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage
   }
 
   group.add(bedRoom);
+
+  // =========================================================================
+  // 10. DOWNSTAIRS HOBBIT LIVING & KITCHEN (BOOKSHELF, KITCHEN, TABLE & CHAIRS)
+  // =========================================================================
+  const living = new THREE.Group();
+  living.position.set(0, floorY, 0);
+
+  // Moved bookshelf downstairs against the left wall (-X), facing inward (+X)
+  const shelf = new THREE.Group();
+  const shelfX = -halfW + wallT + 0.22;
+  const shelfZ = -0.35;
+  shelf.position.set(shelfX, 0, shelfZ);
+  shelf.rotation.y = Math.PI * 0.5;
+  const sBack = new THREE.Mesh(new THREE.BoxGeometry(1.24, 1.85, 0.06), darkWoodMat);
+  sBack.position.set(0, 0.925, -0.14);
+  shelf.add(sBack);
+  for (const sx of [-0.60, 0.60]) {
+    const side = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.85, 0.30), darkWoodMat);
+    side.position.set(sx, 0.925, 0);
+    shelf.add(side);
+  }
+  const bookColors = [0x8b2e2e, 0x2e5b4f, 0x2f436e, 0xb88933, 0x5c3754, 0x4b6e35];
+  for (let row = 0; row < 4; row++) {
+    const ry = 0.22 + row * 0.44;
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.04, 0.30), oakMat);
+    board.position.set(0, ry, 0);
+    shelf.add(board);
+    for (let b = 0; b < 10; b++) {
+      const bh = 0.22 + ((b * 7 + row * 3) % 5) * 0.025;
+      const bMat = new THREE.MeshStandardMaterial({ color: bookColors[(b + row * 2) % bookColors.length], roughness: 0.85 });
+      const book = new THREE.Mesh(new THREE.BoxGeometry(0.085, bh, 0.20), bMat);
+      book.position.set(-0.46 + b * 0.102, ry + 0.02 + bh * 0.5, 0);
+      shelf.add(book);
+    }
+  }
+  living.add(shelf);
+
+  // Small Hobbit Kitchen tucked underneath the front window (to the right of the front door from inside -> -X)
+  const kitchen = new THREE.Group();
+  const kX = frontWinX;
+  const kZ = halfD - wallT - 0.36;
+  kitchen.position.set(kX, 0, kZ);
+  const kWidth = 2.05;
+  const kDepth = 0.66;
+  const kCounter = new THREE.Mesh(new THREE.BoxGeometry(kWidth, 0.88, kDepth), oakMat);
+  kCounter.position.y = 0.44;
+  kitchen.add(kCounter);
+  const kTop = new THREE.Mesh(new THREE.BoxGeometry(kWidth + 0.06, 0.07, kDepth + 0.06), stoneMat);
+  kTop.position.y = 0.91;
+  kitchen.add(kTop);
+  // Recessed cabinet doors & brass knobs
+  for (const dx of [-0.62, 0.0, 0.62]) {
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.66, 0.04), darkWoodMat);
+    cab.position.set(dx, 0.44, -kDepth * 0.5 - 0.01);
+    kitchen.add(cab);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), brassMat);
+    knob.position.set(dx + 0.16, 0.52, -kDepth * 0.5 - 0.045);
+    kitchen.add(knob);
+  }
+  // Ceramic farmhouse sink + curved brass faucet directly under the window
+  const sinkBasin = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.42), creamMat);
+  sinkBasin.position.set(0, 0.93, 0.02);
+  kitchen.add(sinkBasin);
+  const faucetPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.28, 8), brassMat);
+  faucetPipe.position.set(0, 1.09, 0.20);
+  kitchen.add(faucetPipe);
+  const faucetSpout = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.04, 0.18), brassMat);
+  faucetSpout.position.set(0, 1.22, 0.12);
+  kitchen.add(faucetSpout);
+  // Copper kettle & stoneware jug
+  const copperMat = new THREE.MeshStandardMaterial({ color: 0xb8643a, roughness: 0.38, metalness: 0.72 });
+  const kettle = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), copperMat);
+  kettle.scale.set(1, 0.85, 1);
+  kettle.position.set(0.62, 1.03, 0);
+  kitchen.add(kettle);
+  const jug = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.085, 0.24, 10), creamMat);
+  jug.position.set(-0.62, 1.06, -0.02);
+  kitchen.add(jug);
+  // Cute wooden spice shelves beside the front window
+  for (const sy of [1.45, 1.88]) {
+    const kShelf = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.045, 0.22), oakMat);
+    kShelf.position.set(0.88, sy, 0.18);
+    kitchen.add(kShelf);
+    for (let j = 0; j < 3; j++) {
+      const jarMat = new THREE.MeshStandardMaterial({ color: bookColors[(j + Math.round(sy * 3)) % bookColors.length], roughness: 0.7 });
+      const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.16, 10), jarMat);
+      jar.position.set(0.68 + j * 0.20, sy + 0.10, 0.18);
+      kitchen.add(jar);
+    }
+  }
+  living.add(kitchen);
+
+  // Round oak cottage table + two chairs facing the fireplace (clear path from door to stairs)
+  const tableX = -0.85;
+  const tableZ = -0.45;
+  const table = new THREE.Group();
+  table.position.set(tableX, 0, tableZ);
+  const tTop = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.66, 0.07, 24), oakMat);
+  tTop.position.y = 0.76;
+  table.add(tTop);
+  const tStem = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.72, 12), darkWoodMat);
+  tStem.position.y = 0.36;
+  table.add(tStem);
+  const tFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.08, 16), darkWoodMat);
+  tFoot.position.y = 0.04;
+  table.add(tFoot);
+  // Teapot & two stoneware mugs on the table
+  const teapot = new THREE.Mesh(new THREE.SphereGeometry(0.10, 12, 10), quiltGreenMat);
+  teapot.position.set(0.0, 0.87, 0.0);
+  table.add(teapot);
+  for (const mx of [-0.26, 0.28]) {
+    const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.042, 0.09, 10), creamMat);
+    mug.position.set(mx, 0.84, mx > 0 ? 0.12 : -0.14);
+    table.add(mug);
+  }
+  living.add(table);
+
+  function addChair(cx, cz, ry) {
+    const ch = new THREE.Group();
+    ch.position.set(cx, 0, cz);
+    ch.rotation.y = ry;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.05, 0.46), oakMat);
+    seat.position.y = 0.46;
+    ch.add(seat);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.50, 0.05), darkWoodMat);
+    back.position.set(0, 0.72, -0.205);
+    ch.add(back);
+    for (const sx of [-0.19, 0.19]) {
+      for (const sz of [-0.19, 0.19]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.46, 0.045), darkWoodMat);
+        leg.position.set(sx, 0.23, sz);
+        ch.add(leg);
+      }
+    }
+    living.add(ch);
+  }
+  addChair(tableX - 0.88, tableZ, Math.PI * 0.5);
+  addChair(tableX + 0.88, tableZ, -Math.PI * 0.5);
+
+  group.add(living);
 
   scene.add(group);
   group.updateMatrixWorld(true);
@@ -823,7 +980,19 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage
     stairEndX,
     eaveLimitX: Math.max(1.65, halfW * 0.72), // invisible upper-floor walls under the sloped eaves
     extHalfW: cW * 0.46, // outer collision reaching cottage.glb exterior edge
-    extHalfD: cD * 0.40
+    extHalfD: cD * 0.40,
+    furnitureBoxes: [
+      // Upstairs bedroom (bed, chest, nightstand, writing desk + stool)
+      { level: 'up', minX: -2.65, maxX: -0.45, minZ: 0.05, maxZ: 1.65 },
+      { level: 'up', minX: -0.48, maxX: 0.04, minZ: 0.30, maxZ: 1.40 },
+      { level: 'up', minX: -2.55, maxX: -1.88, minZ: -0.52, maxZ: 0.08 },
+      { level: 'up', minX: 0.52, maxX: 1.98, minZ: halfD - 0.96, maxZ: halfD - 0.10 },
+      // Downstairs (fireplace/mantel, bookshelf, kitchen counter, round table)
+      { level: 'down', minX: fpX - 0.55, maxX: halfW, minZ: fpZ - 0.90, maxZ: fpZ + 0.90 },
+      { level: 'down', minX: -halfW, maxX: shelfX + 0.25, minZ: shelfZ - 0.68, maxZ: shelfZ + 0.68 },
+      { level: 'down', minX: kX - kWidth * 0.52, maxX: kX + kWidth * 0.52, minZ: kZ - kDepth * 0.56, maxZ: halfD },
+      { level: 'down', minX: tableX - 0.72, maxX: tableX + 0.72, minZ: tableZ - 0.72, maxZ: tableZ + 0.72 }
+    ]
   };
 }
 
@@ -913,6 +1082,31 @@ export function applyCottagePhysics(playerRig, getTerrainHeight, PLAYER_RADIUS, 
     const penZ = outerZ - Math.abs(lz);
     if (penX < penZ) lx = lx >= 0 ? outerX : -outerX;
     else lz = lz >= 0 ? outerZ : -outerZ;
+  }
+
+  // Solid furniture collision (bed, chest, nightstand, desk, fireplace/mantel, bookshelf, kitchen, table)
+  if (wasInsideCottage && sb.furnitureBoxes) {
+    const fPad = Math.min(PLAYER_RADIUS * 0.45, 0.20);
+    const activeLevel = isUpstairs ? 'up' : 'down';
+    for (let i = 0; i < sb.furnitureBoxes.length; i++) {
+      const b = sb.furnitureBoxes[i];
+      if (b.level !== activeLevel) continue;
+      const bMinX = b.minX - fPad;
+      const bMaxX = b.maxX + fPad;
+      const bMinZ = b.minZ - fPad;
+      const bMaxZ = b.maxZ + fPad;
+      if (lx > bMinX && lx < bMaxX && lz > bMinZ && lz < bMaxZ) {
+        const dLeft = lx - bMinX;
+        const dRight = bMaxX - lx;
+        const dBack = lz - bMinZ;
+        const dFront = bMaxZ - lz;
+        const m = Math.min(dLeft, dRight, dBack, dFront);
+        if (m === dLeft) lx = bMinX;
+        else if (m === dRight) lx = bMaxX;
+        else if (m === dBack) lz = bMinZ;
+        else lz = bMaxZ;
+      }
+    }
   }
 
   playerRig.position.x = sb.cx + (lx * sb.cos + lz * sb.sin);
