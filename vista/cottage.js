@@ -5,6 +5,20 @@ export const cottagePos = { x: 8.5, z: -7.5 };
 let cottageWrapper = null;
 let cottageInteriorBounds = null;
 let fireplaceLight = null;
+let doorPivot = null;
+let doorAngle = 0;
+
+export function updateCottageDoor(dt, playerRig) {
+  if (!doorPivot || !cottageInteriorBounds) return;
+  const sb = cottageInteriorBounds;
+  // World position of the doorway center
+  const dwx = sb.cx + (sb.doorX * sb.cos + sb.halfD * sb.sin);
+  const dwz = sb.cz + (-sb.doorX * sb.sin + sb.halfD * sb.cos);
+  const dist = Math.hypot(playerRig.position.x - dwx, playerRig.position.z - dwz);
+  const target = dist < 4.2 ? 1.65 : 0.0; // swing outwards (~95 deg) when approaching
+  doorAngle += (target - doorAngle) * (1 - Math.exp(-5.0 * dt));
+  doorPivot.rotation.y = doorAngle;
+}
 
 export function updateCottageFireplace(elapsedSec) {
   if (fireplaceLight) {
@@ -33,11 +47,11 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY) {
   const gableH = 2.85; // pitched apex roof rising from wallH to ridge
   const apexY = wallH + gableH;
 
-  // Taller oval front doorway (matches cottage.glb tall arched frame)
-  const doorX = inW * 0.08;
-  const doorRx = 1.48;
-  const doorRy = 2.08;
-  const doorArchOffset = 1.05; // ellipse center height above floorY
+  // Oval front doorway: shifted slightly left from inside (+X) & slightly more rounded
+  const doorX = inW * 0.125;
+  const doorRx = 1.50;
+  const doorRy = 1.88;
+  const doorArchOffset = 0.96; // ellipse center height above floorY
   const doorArcStart = -Math.asin(doorArchOffset / doorRy);
   const doorArcEnd = Math.PI - doorArcStart;
   const doorFloorHalfW = doorRx * Math.sqrt(1 - (doorArchOffset / doorRy) * (doorArchOffset / doorRy));
@@ -224,6 +238,83 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY) {
   threshold.position.set(doorX, floorY + 0.03, halfD - wallT * 0.5 - 0.01);
   group.add(threshold);
 
+  // Replicated teal-blue cottage front door, hinged on the -X jamb, swings outwards (+Z)
+  const hingeLocalX = doorX - doorFloorHalfW;
+  doorPivot = new THREE.Group();
+  doorPivot.position.set(hingeLocalX, floorY, halfD - wallT * 0.5);
+
+  const doorTealMat = new THREE.MeshStandardMaterial({ color: 0x4f7f83, roughness: 0.78 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x262629, roughness: 0.48, metalness: 0.72 });
+  const wreathMat = new THREE.MeshStandardMaterial({ color: 0xc27d32, roughness: 0.85 });
+
+  const doorPanelShape = new THREE.Shape();
+  const relStartX = doorFloorHalfW + Math.cos(doorArcStart) * doorRx;
+  const relEndX = doorFloorHalfW + Math.cos(doorArcEnd) * doorRx;
+  doorPanelShape.moveTo(relEndX, 0);
+  doorPanelShape.lineTo(relStartX, 0);
+  doorPanelShape.absellipse(doorFloorHalfW, doorArchOffset, doorRx - 0.02, doorRy - 0.02, doorArcStart, doorArcEnd, false, 0);
+  doorPanelShape.closePath();
+
+  // Small round porthole window cutout in the upper half of the door
+  const pX = doorFloorHalfW;
+  const pY = doorArchOffset + 0.62;
+  const pR = 0.34;
+  const portHole = new THREE.Path();
+  portHole.absarc(pX, pY, pR, 0, Math.PI * 2, true);
+  doorPanelShape.holes.push(portHole);
+
+  const doorPanel = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(doorPanelShape, { depth: 0.08, bevelEnabled: false }),
+    doorTealMat
+  );
+  doorPanel.position.z = -0.04;
+  doorPivot.add(doorPanel);
+
+  // See-through glass & crossbars in door porthole
+  const portGlass = new THREE.Mesh(new THREE.CircleGeometry(pR, 20), glassMat);
+  portGlass.position.set(pX, pY, 0);
+  doorPivot.add(portGlass);
+  const pBarV = new THREE.Mesh(new THREE.BoxGeometry(0.05, pR * 2, 0.11), darkWoodMat);
+  pBarV.position.set(pX, pY, 0);
+  doorPivot.add(pBarV);
+  const pBarH = new THREE.Mesh(new THREE.BoxGeometry(pR * 2, 0.05, 0.11), darkWoodMat);
+  pBarH.position.set(pX, pY, 0);
+  doorPivot.add(pBarH);
+  const pRim = new THREE.Mesh(new THREE.TorusGeometry(pR + 0.03, 0.045, 10, 28), darkWoodMat);
+  pRim.position.set(pX, pY, 0.04);
+  doorPivot.add(pRim);
+  const pRimIn = pRim.clone();
+  pRimIn.position.z = -0.04;
+  doorPivot.add(pRimIn);
+
+  // Subtle decorative vertical plank grooves
+  for (let i = -2; i <= 2; i++) {
+    const gx = doorFloorHalfW + i * 0.44;
+    if (Math.abs(gx - doorFloorHalfW) > doorFloorHalfW - 0.15) continue;
+    const groove = new THREE.Mesh(new THREE.BoxGeometry(0.025, 1.85, 0.10), darkWoodMat);
+    groove.position.set(gx, 0.95, 0);
+    doorPivot.add(groove);
+  }
+
+  // Lower forged iron strap bar + round handle knob (both sides)
+  const strap = new THREE.Mesh(new THREE.BoxGeometry(doorFloorHalfW * 1.45, 0.14, 0.13), ironMat);
+  strap.position.set(doorFloorHalfW * 1.05, 0.58, 0);
+  doorPivot.add(strap);
+  const knobOut = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 12), ironMat);
+  knobOut.position.set(doorFloorHalfW * 1.68, 1.02, 0.10);
+  doorPivot.add(knobOut);
+  const knobIn = knobOut.clone();
+  knobIn.position.z = -0.10;
+  doorPivot.add(knobIn);
+
+  // Small harvest wreath below the porthole on the exterior face
+  const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.075, 8, 22, Math.PI * 1.15), wreathMat);
+  wreath.position.set(pX, pY - 0.02, 0.06);
+  wreath.rotation.z = Math.PI * 0.92;
+  doorPivot.add(wreath);
+
+  group.add(doorPivot);
+
   // 3. Paper-thin Right wall (+X) with front-right 2x3 window cutout
   const rightWinZ = inD * 0.22;
   const rightWinW = 0.94;
@@ -281,24 +372,25 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY) {
     }
   }
 
-  // 5. Three stone steps up to the front rounded doorway (aligned with doorX)
+  // 5. Three invisible front steps (aligned with cottage.glb's sculpted stone steps)
   const stepW = doorFloorHalfW * 2 + 0.65;
-  const stepDepth = 0.44;
+  const stepDepth = 0.52;
   const stepRise = floorY / 3;
   for (let i = 0; i < 3; i++) {
     const sh = (3 - i) * stepRise;
     const step = new THREE.Mesh(new THREE.BoxGeometry(stepW, sh, stepDepth), stoneMat);
     step.position.set(doorX, sh * 0.5, halfD + stepDepth * 0.5 + i * stepDepth);
+    step.visible = false; // invisible collision guide so sculpted exterior steps show cleanly
     group.add(step);
   }
 
-  // 6. Back-wall stairs (LEFT -X bottom -> RIGHT +X top, NO banister)
-  const stairDepth = 1.05;
+  // 6. Back-wall stairs — wider & steeper (LEFT -X bottom -> RIGHT +X top, NO banister)
+  const stairDepth = 1.45;
   const stairMinZ = -halfD + wallT;
   const stairMaxZ = stairMinZ + stairDepth;
   const stairCenterZ = (stairMinZ + stairMaxZ) * 0.5;
-  const stairStartX = -halfW + wallT + 0.40;
-  const stairEndX = halfW - wallT - 0.70;
+  const stairStartX = -halfW + wallT + 1.55;
+  const stairEndX = halfW - wallT - 0.65;
   const stairSpanX = stairEndX - stairStartX;
 
   // Upper floor deck covering room except the stairwell opening along the back wall
@@ -314,7 +406,7 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY) {
   group.add(topLanding);
 
   // 16 solid wooden steps climbing left-to-right along the back wall (no banister)
-  const numStairs = 16;
+  const numStairs = 14;
   const rise = (upperY - floorY) / numStairs;
   const treadW = stairSpanX / numStairs;
   for (let i = 0; i < numStairs; i++) {
@@ -424,7 +516,10 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY) {
     stairMinZ,
     stairMaxZ,
     stairStartX,
-    stairEndX
+    stairEndX,
+    eaveLimitX: Math.max(1.25, halfW * 0.58), // invisible upper-floor walls under the sloped eaves
+    extHalfW: cW * 0.46, // outer collision reaching cottage.glb exterior edge
+    extHalfD: cD * 0.44
   };
 }
 
@@ -484,16 +579,21 @@ export function applyCottagePhysics(playerRig, getTerrainHeight, PLAYER_RADIUS, 
   let lz = dx * sb.sin + dz * sb.cos;
 
   const wallPad = Math.min(PLAYER_RADIUS * 0.42, 0.22);
-  const inDoorX = Math.abs(lx - sb.doorX) < sb.doorWalkHalfW;
-  const inDoorCorridor = inDoorX && lz >= sb.halfD - 1.35 && lz <= sb.halfD + sb.stepDepth * 3 + 0.5;
+  const currentFeetY = playerRig.position.y - vrSeatedOffset;
+  const isUpstairs = currentFeetY >= baseY + sb.upperY - 0.65;
 
-  const innerX = sb.halfW - sb.wallT - wallPad;
+  const inDoorX = Math.abs(lx - sb.doorX) < sb.doorWalkHalfW;
+  const maxDoorOutZ = Math.max(sb.halfD + sb.stepDepth * 3 + 0.6, sb.extHalfD + 0.8);
+  const inDoorCorridor = !isUpstairs && inDoorX && lz >= sb.halfD - 1.35 && lz <= maxDoorOutZ;
+
+  // Inner limit tightens under the sloped eaves on the top floor so head never pokes outside
+  const innerX = isUpstairs ? sb.eaveLimitX : (sb.halfW - sb.wallT - wallPad);
   const innerZ = sb.halfD - sb.wallT - wallPad;
-  const outerX = sb.halfW + wallPad;
-  const outerZ = sb.halfD + wallPad;
+  // Exterior collision reaches out to cottage.glb's outer walls so head can't clip into them
+  const outerX = sb.extHalfW + wallPad;
+  const outerZ = sb.extHalfD + wallPad;
   const insideFootprint = Math.abs(lx) < sb.halfW && Math.abs(lz) < sb.halfD;
 
-  // Paper-thin walls: impenetrable from both sides, completely open through the doorway corridor
   if (!inDoorCorridor) {
     if (insideFootprint) {
       if (lx > innerX) lx = innerX;
@@ -513,23 +613,26 @@ export function applyCottagePhysics(playerRig, getTerrainHeight, PLAYER_RADIUS, 
 
   const insideNow = Math.abs(lx) < sb.halfW + 0.05 && Math.abs(lz) < sb.halfD + 0.05;
   const inFrontSteps = Math.abs(lx - sb.doorX) < sb.stepW * 0.55 && lz >= sb.halfD - 0.25 && lz <= sb.halfD + sb.stepDepth * 3 + 0.25;
-  const currentFeetY = playerRig.position.y - vrSeatedOffset;
 
-  if (inFrontSteps) {
+  if (inFrontSteps && !isUpstairs) {
     const stepDist = Math.max(0, (sb.halfD + sb.stepDepth * 3) - lz);
     const stepIdx = Math.min(3, Math.floor(stepDist / sb.stepDepth) + 1);
     return Math.max(walkY, baseY + (stepIdx / 3) * sb.floorY);
   }
 
   if (insideNow) {
-    // Back-wall stairs: climb smoothly from left (stairStartX) up to right (stairEndX)
+    // Back-wall stairs: only engage when at matching height (never teleport when walking UNDER the stairs)
     const onStairZ = lz >= sb.stairMinZ - 0.25 && lz <= sb.stairMaxZ + 0.20;
     const onStairX = lx >= sb.stairStartX - 0.25 && lx <= sb.stairEndX + 0.25;
     if (onStairZ && onStairX) {
       const t = THREE.MathUtils.clamp((lx - sb.stairStartX) / (sb.stairEndX - sb.stairStartX), 0, 1);
-      return baseY + THREE.MathUtils.lerp(sb.floorY, sb.upperY, t);
+      const stairY = baseY + THREE.MathUtils.lerp(sb.floorY, sb.upperY, t);
+      if (stairY - currentFeetY <= 0.80 || t <= 0.22) {
+        return stairY;
+      }
+      return baseY + sb.floorY;
     }
-    if (currentFeetY >= baseY + sb.upperY - 0.60) {
+    if (isUpstairs) {
       return baseY + sb.upperY;
     }
     return baseY + sb.floorY;

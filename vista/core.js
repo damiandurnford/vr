@@ -16,13 +16,14 @@ import {
   updateOcean,
   updateVolcanoPlume,
   updateUnderwater
-} from './terrain.js?v=0.19';
+} from './terrain.js?v=0.20';
 import {
   cottagePos,
   loadCottage,
   updateCottageFireplace,
+  updateCottageDoor,
   applyCottagePhysics
-} from './cottage.js?v=0.19';
+} from './cottage.js?v=0.20';
 
 // =========================================================================
 // WORLD CONFIGURATION
@@ -1180,6 +1181,7 @@ renderer.setAnimationLoop((now) => {
   updateEmbers(dt, elapsedSec);
   updateVolcanoPlume(dt, elapsedSec);
   updateUnderwater(dt, elapsedSec);
+  updateCottageDoor(dt, playerRig);
   updatePlayer(dt);
 
   renderer.render(scene, camera);
