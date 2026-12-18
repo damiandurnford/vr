@@ -8,6 +8,10 @@ import {
   beachOutline,
   VOLCANO,
   LAKES,
+  CENTRAL_LAKE,
+  RIVERS,
+  HOUSES,
+  TOWN_WALL,
   colliders,
   oakPlacements,
   rand,
@@ -17,7 +21,7 @@ import {
   updateOcean,
   updateVolcanoPlume,
   updateUnderwater
-} from './terrain.js?v=0.32';
+} from './terrain.js?v=0.33';
 import {
   cottagePos,
   loadCottage,
@@ -26,7 +30,7 @@ import {
   updateCottageChest,
   setCottageInside,
   applyCottagePhysics
-} from './cottage.js?v=0.32';
+} from './cottage.js?v=0.33';
 
 // =========================================================================
 // WORLD CONFIGURATION
@@ -510,6 +514,7 @@ function createArticulatedHand(handedness) {
 
   const handGroup = new THREE.Group();
   handGroup.scale.setScalar(1.38); // Larger, more readable VR hands
+  handGroup.rotation.z = sign * (Math.PI / 2); // Rotate 90° inward toward center
   root.add(handGroup);
 
   // Rounded-square palm connecting to the very base of all 4 fingers and thumb
@@ -754,45 +759,126 @@ function drawCircleBase(ctx, borderColor = 'rgba(255,255,255,0.45)', bgFill = 'r
   ctx.clip();
 }
 
-const minimapImg = new Image();
-let minimapImgReady = false;
-minimapImg.onload = () => { minimapImgReady = true; };
-minimapImg.src = './assets/minimap.png?v=0.32';
-
 function drawMinimap(px, pz, yawRad) {
-  minimapCtx.clearRect(0, 0, 256, 256);
-  minimapCtx.save();
-  minimapCtx.beginPath();
-  minimapCtx.arc(128, 128, 126, 0, Math.PI * 2);
-  minimapCtx.clip();
+  drawCircleBase(minimapCtx, 'rgba(96, 165, 250, 0.65)', 'rgba(8, 34, 64, 0.90)');
+  const scale = 112 / WORLD_RADIUS;
 
-  if (minimapImgReady) {
-    minimapCtx.drawImage(minimapImg, 0, 0, 256, 256);
-  } else {
-    minimapCtx.fillStyle = 'rgba(8, 34, 64, 0.90)';
-    minimapCtx.fillRect(0, 0, 256, 256);
+  // Sandy beach outline
+  minimapCtx.beginPath();
+  for (let i = 0; i < beachOutline.length; i++) {
+    const pt = beachOutline[i];
+    const mx = 128 + pt.x * scale;
+    const my = 128 + pt.z * scale;
+    if (i === 0) minimapCtx.moveTo(mx, my); else minimapCtx.lineTo(mx, my);
+  }
+  minimapCtx.closePath();
+  minimapCtx.fillStyle = '#e6cf9a';
+  minimapCtx.fill();
+
+  // Island plateau (green with subtle snowy south tint)
+  minimapCtx.beginPath();
+  for (let i = 0; i < cliffOutline.length; i++) {
+    const pt = cliffOutline[i];
+    const mx = 128 + pt.x * scale;
+    const my = 128 + pt.z * scale;
+    if (i === 0) minimapCtx.moveTo(mx, my); else minimapCtx.lineTo(mx, my);
+  }
+  minimapCtx.closePath();
+  minimapCtx.fillStyle = '#2e6f38';
+  minimapCtx.fill();
+  minimapCtx.lineWidth = 2;
+  minimapCtx.strokeStyle = '#7c7465';
+  minimapCtx.stroke();
+
+  // Southern snowy mountain range highlight
+  minimapCtx.fillStyle = 'rgba(226, 238, 250, 0.80)';
+  minimapCtx.beginPath();
+  minimapCtx.ellipse(128 + 10 * scale, 128 + 215 * scale, 155 * scale, 62 * scale, 0, 0, Math.PI * 2);
+  minimapCtx.fill();
+
+  // Rivers descending from central lake
+  minimapCtx.strokeStyle = '#38bdf8';
+  minimapCtx.lineWidth = 3.2;
+  minimapCtx.lineCap = 'round';
+  minimapCtx.lineJoin = 'round';
+  for (let r = 0; r < RIVERS.length; r++) {
+    const pts = RIVERS[r].points;
+    minimapCtx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const mx = 128 + pts[i].x * scale;
+      const my = 128 + pts[i].z * scale;
+      if (i === 0) minimapCtx.moveTo(mx, my); else minimapCtx.lineTo(mx, my);
+    }
+    minimapCtx.stroke();
   }
 
-  // World -> minimap glass coordinates (calibrated to campfire & volcano crater pixels)
-  const scale = 0.244;
-  const arrowX = THREE.MathUtils.clamp(131.7 + px * scale, 34, 222);
-  const arrowY = THREE.MathUtils.clamp(144.7 + pz * scale, 34, 222);
+  // Elevated central lake
+  minimapCtx.fillStyle = '#0ea5e9';
+  minimapCtx.beginPath();
+  minimapCtx.arc(128 + CENTRAL_LAKE.x * scale, 128 + CENTRAL_LAKE.z * scale, CENTRAL_LAKE.r * scale * 0.95, 0, Math.PI * 2);
+  minimapCtx.fill();
 
-  // Single moving, rotating navigation arrow pointing in facing direction
+  // Trees & rocks
+  for (let i = 0; i < colliders.length; i += 2) {
+    const col = colliders[i];
+    if (col.type === 'house' || col.type === 'wall') continue;
+    const mx = 128 + col.x * scale;
+    const my = 128 + col.z * scale;
+    minimapCtx.fillStyle = col.type === 'tree' ? 'rgba(134, 239, 172, 0.55)' : 'rgba(203, 213, 225, 0.35)';
+    minimapCtx.fillRect(mx - 1.2, my - 1.2, 2.4, 2.4);
+  }
+
+  // Volcano
+  minimapCtx.fillStyle = '#57534e';
+  minimapCtx.beginPath();
+  minimapCtx.arc(128 + VOLCANO.x * scale, 128 + VOLCANO.z * scale, VOLCANO.radius * scale * 0.75, 0, Math.PI * 2);
+  minimapCtx.fill();
+  minimapCtx.fillStyle = '#ff4d0a';
+  minimapCtx.beginPath();
+  minimapCtx.arc(128 + VOLCANO.x * scale, 128 + VOLCANO.z * scale, 4.5, 0, Math.PI * 2);
+  minimapCtx.fill();
+
+  // North Walled Town stone ring
+  minimapCtx.strokeStyle = 'rgba(226, 232, 240, 0.8)';
+  minimapCtx.lineWidth = 1.6;
+  minimapCtx.beginPath();
+  minimapCtx.arc(128 + TOWN_WALL.x * scale, 128 + TOWN_WALL.z * scale, TOWN_WALL.r * scale, 0, Math.PI * 2);
+  minimapCtx.stroke();
+
+  // 26 tiny house icons across the island
+  for (let i = 0; i < HOUSES.length; i++) {
+    const h = HOUSES[i];
+    const hx = 128 + h.x * scale;
+    const hy = 128 + h.z * scale;
+    minimapCtx.fillStyle = h.style === 'snow' ? '#e0f2fe' : '#fde68a';
+    minimapCtx.fillRect(hx - 2.0, hy - 1.6, 4.0, 3.2);
+    minimapCtx.fillStyle = '#7c2d12';
+    minimapCtx.fillRect(hx - 2.2, hy - 2.4, 4.4, 1.2);
+  }
+
+  // Campfire
+  minimapCtx.fillStyle = '#fb923c';
+  minimapCtx.beginPath();
+  minimapCtx.arc(128 + campfirePos.x * scale, 128 + campfirePos.z * scale, 3.2, 0, Math.PI * 2);
+  minimapCtx.fill();
+
+  // Single moving, rotating cyan arrow pointing in facing direction
+  const arrowX = 128 + px * scale;
+  const arrowY = 128 + pz * scale;
   minimapCtx.save();
   minimapCtx.translate(arrowX, arrowY);
   minimapCtx.rotate(-yawRad);
   minimapCtx.beginPath();
-  minimapCtx.moveTo(0, -13);   // tip
-  minimapCtx.lineTo(9, 10);    // right wing
-  minimapCtx.lineTo(0, 5);     // inner notch
-  minimapCtx.lineTo(-9, 10);   // left wing
+  minimapCtx.moveTo(0, -11);
+  minimapCtx.lineTo(7.5, 8.5);
+  minimapCtx.lineTo(0, 4);
+  minimapCtx.lineTo(-7.5, 8.5);
   minimapCtx.closePath();
   minimapCtx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-  minimapCtx.shadowBlur = 4;
+  minimapCtx.shadowBlur = 3;
   minimapCtx.fillStyle = '#38e8ff';
   minimapCtx.fill();
-  minimapCtx.lineWidth = 2.2;
+  minimapCtx.lineWidth = 2;
   minimapCtx.strokeStyle = '#ffffff';
   minimapCtx.stroke();
   minimapCtx.restore();
@@ -1174,8 +1260,19 @@ function updatePlayer(dt) {
     const normF = mag > 1 ? forwardInput / mag : forwardInput;
     const normS = mag > 1 ? strafeInput / mag : strafeInput;
 
-    playerRig.position.x += (forwardVec.x * normF + rightVec.x * normS) * speed * dt;
-    playerRig.position.z += (forwardVec.z * normF + rightVec.z * normS) * speed * dt;
+    const stepX = (forwardVec.x * normF + rightVec.x * normS) * speed * dt;
+    const stepZ = (forwardVec.z * normF + rightVec.z * normS) * speed * dt;
+    const stepDist = Math.hypot(stepX, stepZ);
+    const nextX = playerRig.position.x + stepX;
+    const nextZ = playerRig.position.z + stepZ;
+    const currH = Math.max(getTerrainHeight(playerRig.position.x, playerRig.position.z), getBridgeDeckY(playerRig.position.x, playerRig.position.z));
+    const nextH = Math.max(getTerrainHeight(nextX, nextZ), getBridgeDeckY(nextX, nextZ));
+    // Block uphill movement on slopes steeper than 45 degrees (rise / run > 1.0)
+    const uphillSlope = stepDist > 1e-4 ? (nextH - currH) / stepDist : 0;
+    if (uphillSlope <= 1.0 || isUnderwater) {
+      playerRig.position.x = nextX;
+      playerRig.position.z = nextZ;
+    }
   }
 
   for (let i = 0; i < colliders.length; i++) {
