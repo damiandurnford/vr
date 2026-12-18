@@ -9,13 +9,18 @@ let scene = null;
 // =========================================================================
 // ORGANIC ISLAND SHAPE, CLIFFS & SANDY BEACH
 // =========================================================================
+// Organic coastline matching the reference minimap (north bay, south bay, SW cove, SE beach)
 export function getIslandRadius(theta) {
-  const r = 428
-    + 22 * Math.sin(2 * theta + 0.4)
-    + 15 * Math.cos(3 * theta - 0.9)
-    + 10 * Math.sin(5 * theta + 1.7)
-    + 5 * Math.cos(7 * theta - 0.3);
-  return Math.min(WORLD_RADIUS - 32, r);
+  const base = 408
+    + 26 * Math.sin(2 * theta + 0.55)
+    + 18 * Math.cos(3 * theta - 0.8)
+    + 14 * Math.sin(4 * theta + 1.1)
+    + 9 * Math.cos(6 * theta - 0.4);
+  // Carve subtle bays for river mouths & SW waterfall cove
+  const northBay = 36 * Math.exp(-Math.pow(Math.atan2(Math.sin(theta + Math.PI * 0.46), Math.cos(theta + Math.PI * 0.46)), 2) / 0.10);
+  const southBay = 42 * Math.exp(-Math.pow(Math.atan2(Math.sin(theta - Math.PI * 0.40), Math.cos(theta - Math.PI * 0.40)), 2) / 0.14);
+  const westCove = 32 * Math.exp(-Math.pow(Math.atan2(Math.sin(theta - Math.PI * 0.84), Math.cos(theta - Math.PI * 0.84)), 2) / 0.08);
+  return THREE.MathUtils.clamp(base - northBay - southBay - westCove, 320, WORLD_RADIUS - 36);
 }
 
 export const cliffOutline = [];
@@ -28,12 +33,154 @@ for (let i = 0; i < 180; i++) {
   beachOutline.push({ x: Math.cos(theta) * rBeach, z: Math.sin(theta) * rBeach });
 }
 
-export const VOLCANO = { x: -175, z: -155, radius: 95, height: 68, craterR: 22 };
+export const VOLCANO = { x: -175, z: -155, radius: 98, height: 70, craterR: 22 };
+
+// 2 lakes matching the reference minimap (large NE lake + smaller SW lake)
 export const LAKES = [
-  { x: 125, z: 110, r: 44, depth: 19.5 },
-  { x: -135, z: 145, r: 38, depth: 19.0 },
-  { x: 145, z: -140, r: 34, depth: 18.8 }
+  { x: 82, z: -118, r: 62, depth: 19.5 },
+  { x: -108, z: 96, r: 44, depth: 19.0 }
 ];
+
+// Rivers matching the reference minimap (main east river + west volcano river)
+export const RIVERS = [
+  {
+    name: 'east_north',
+    width: 14,
+    points: [
+      { x: 24, z: -360 },
+      { x: 52, z: -275 },
+      { x: 18, z: -210 },
+      { x: 48, z: -158 },
+      { x: 76, z: -128 }
+    ]
+  },
+  {
+    name: 'east_south',
+    width: 13,
+    points: [
+      { x: 86, z: -72 },
+      { x: 94, z: -25 },
+      { x: 92, z: 28 },
+      { x: 74, z: 72 },
+      { x: 22, z: 98 },
+      { x: -32, z: 112 },
+      { x: -66, z: 132 },
+      { x: -38, z: 175 },
+      { x: 22, z: 205 },
+      { x: 72, z: 255 },
+      { x: 96, z: 360 }
+    ]
+  },
+  {
+    name: 'west_volcano',
+    width: 10,
+    points: [
+      { x: -156, z: -84 },
+      { x: -152, z: -28 },
+      { x: -176, z: 22 },
+      { x: -162, z: 68 },
+      { x: -206, z: 102 },
+      { x: -272, z: 142 },
+      { x: -365, z: 192 }
+    ]
+  }
+];
+
+// Dirt path network connecting the village across all 3 bridges to landmarks
+export const PATHS = [
+  // Central village ring
+  { width: 4.8, points: [{ x: 0, z: 14 }, { x: 22, z: 8 }, { x: 46, z: 14 }, { x: 92, z: 14 }, { x: 138, z: 10 }, { x: 184, z: -18 }, { x: 215, z: -78 }, { x: 195, z: -155 }, { x: 165, z: -225 }, { x: 140, z: -268 }] },
+  // East branch to SE sandy cove
+  { width: 4.4, points: [{ x: 138, z: 10 }, { x: 162, z: 54 }, { x: 222, z: 72 }, { x: 245, z: 58 }] },
+  // South branch from village across south bridge to south beach
+  { width: 4.6, points: [{ x: 0, z: 14 }, { x: -24, z: 58 }, { x: -36, z: 112 }, { x: -58, z: 165 }, { x: -42, z: 235 }, { x: -28, z: 292 }] },
+  // SW branch from south bridge around bottom of SW lake toward west bridge
+  { width: 4.2, points: [{ x: -36, z: 112 }, { x: -86, z: 164 }, { x: -158, z: 176 }, { x: -208, z: 148 }, { x: -206, z: 102 }, { x: -252, z: 76 }] },
+  // Direct trail from village to west bridge
+  { width: 4.2, points: [{ x: -14, z: 12 }, { x: -72, z: 18 }, { x: -135, z: 52 }, { x: -206, z: 102 }] },
+  // SE riverside path down toward southern coast
+  { width: 4.0, points: [{ x: 162, z: 54 }, { x: 152, z: 125 }, { x: 128, z: 195 }, { x: 165, z: 255 }] }
+];
+
+// 3 wooden bridges matching the reference minimap
+export const BRIDGES = [
+  { x: 92, z: 14, width: 5.4, length: 22, rotY: 0 },        // East bridge (village <-> NE/SE shore)
+  { x: -36, z: 112, width: 5.2, length: 21, rotY: 1.25 },   // South bridge (SW lake <-> south beach)
+  { x: -206, z: 102, width: 4.8, length: 19, rotY: 0.92 }   // West bridge (volcano river crossing)
+];
+
+// Forest cluster centers matching the green groves on the reference minimap
+const FOREST_ZONES = [
+  { x: -95, z: -135, r: 78 },   // East flank of volcano
+  { x: -55, z: -245, r: 65 },   // North ridge
+  { x: -185, z: 5, r: 58 },     // West flank between volcano & SW lake
+  { x: -205, z: 195, r: 65 },   // SW headland grove
+  { x: 195, z: -150, r: 68 },   // NE pine forest
+  { x: 225, z: -25, r: 58 },    // East cliff grove
+  { x: 145, z: 165, r: 58 }     // SE grove
+];
+
+function distToSegment(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const lenSq = dx * dx + dz * dz;
+  if (lenSq < 1e-6) return Math.hypot(px - ax, pz - az);
+  const t = THREE.MathUtils.clamp(((px - ax) * dx + (pz - az) * dz) / lenSq, 0, 1);
+  return Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
+}
+
+function getMinPolylineDist(px, pz, points) {
+  let best = Infinity;
+  for (let i = 0; i < points.length - 1; i++) {
+    const d = distToSegment(px, pz, points[i].x, points[i].z, points[i + 1].x, points[i + 1].z);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+export function getRiverDistance(x, z) {
+  let best = Infinity;
+  let bestW = 10;
+  for (let i = 0; i < RIVERS.length; i++) {
+    const d = getMinPolylineDist(x, z, RIVERS[i].points);
+    if (d < best) {
+      best = d;
+      bestW = RIVERS[i].width;
+    }
+  }
+  return { dist: best, width: bestW };
+}
+
+export function getPathDistance(x, z) {
+  let best = Infinity;
+  let bestW = 4.4;
+  for (let i = 0; i < PATHS.length; i++) {
+    const d = getMinPolylineDist(x, z, PATHS[i].points);
+    if (d < best) {
+      best = d;
+      bestW = PATHS[i].width;
+    }
+  }
+  return { dist: best, width: bestW };
+}
+
+export function getBridgeDeckY(x, z) {
+  for (let i = 0; i < BRIDGES.length; i++) {
+    const b = BRIDGES[i];
+    const dx = x - b.x;
+    const dz = z - b.z;
+    const c = Math.cos(-b.rotY);
+    const s = Math.sin(-b.rotY);
+    const lx = dx * c - dz * s;
+    const lz = dx * s + dz * c;
+    if (Math.abs(lx) <= b.length * 0.52 && Math.abs(lz) <= b.width * 0.52) {
+      const t = Math.abs(lx) / (b.length * 0.5);
+      const arch = (1 - t * t) * 1.15;
+      return CLIFF_HEIGHT_BASE - 0.1 + arch;
+    }
+  }
+  return -Infinity;
+}
 
 export function getCountrysideHeight(x, z) {
   const dist = Math.hypot(x, z);
@@ -64,6 +211,17 @@ export function getCountrysideHeight(x, z) {
     if (ld < lake.r) {
       const lt = 1 - THREE.MathUtils.smoothstep(ld, 0, lake.r);
       h -= lake.depth * lt;
+    }
+  }
+
+  // Carve river channels along the minimap river courses (keep water flowing slightly below plateau)
+  const rInfo = getRiverDistance(x, z);
+  const channelHalf = rInfo.width * 0.92;
+  if (rInfo.dist < channelHalf * 1.65 && vDist > VOLCANO.craterR * 1.4) {
+    const rt = 1 - THREE.MathUtils.smoothstep(rInfo.dist, channelHalf * 0.35, channelHalf * 1.65);
+    const riverBedTarget = SEA_LEVEL - 2.6;
+    if (h > riverBedTarget) {
+      h = THREE.MathUtils.lerp(h, riverBedTarget, rt * 0.92);
     }
   }
 
@@ -252,6 +410,11 @@ function buildIslandTerrain() {
         const t = THREE.MathUtils.clamp((y - 6) / 24, 0, 1);
         col.copy(cLowGrass).lerp(cMidGrass, THREE.MathUtils.clamp(t * 1.4, 0, 1));
         if (t > 0.55) col.lerp(cHighGrass, (t - 0.55) * 1.6);
+        const pInfo = getPathDistance(x, z);
+        if (pInfo.dist < pInfo.width) {
+          const pt = 1 - THREE.MathUtils.smoothstep(pInfo.dist, pInfo.width * 0.4, pInfo.width);
+          col.lerp(new THREE.Color(0xc8ab72), pt * 0.88);
+        }
       }
 
       colors.push(col.r, col.g, col.b);
@@ -353,8 +516,11 @@ function buildGrassTufts() {
     const r = 2.2 + Math.sqrt(gRand()) * (maxR - 2.2);
     const x = Math.cos(theta) * r;
     const z = Math.sin(theta) * r;
-    if (Math.hypot(x - 8.5, z + 7.5) < 6.5) continue;
+    if (Math.hypot(x - 8.5, z + 7.5) < 8.5) continue;
+    if (Math.hypot(x, z) < 12.0) continue;
     if (Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < VOLCANO.radius * 0.85) continue;
+    if (getRiverDistance(x, z).dist < getRiverDistance(x, z).width * 1.25) continue;
+    if (getPathDistance(x, z).dist < getPathDistance(x, z).width * 1.05) continue;
 
     const y = getTerrainHeight(x, z);
     if (y < 2.2 || y > 38) continue;
@@ -829,8 +995,41 @@ function scatterWorldObjects() {
     }
   };
 
-  for (let i = 0; i < 380; i++) {
-    tryPlace(22, 4.4, (x, z) => {
+  // Place trees in the lush forest groves matching the reference minimap
+  for (let zIdx = 0; zIdx < FOREST_ZONES.length; zIdx++) {
+    const fz = FOREST_ZONES[zIdx];
+    const perZone = 42;
+    for (let i = 0; i < perZone; i++) {
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const ang = rand() * Math.PI * 2;
+        const rad = Math.sqrt(rand()) * fz.r;
+        const x = fz.x + Math.cos(ang) * rad;
+        const z = fz.z + Math.sin(ang) * rad;
+        if (Math.hypot(x, z) < 32) continue;
+        if (getRiverDistance(x, z).dist < getRiverDistance(x, z).width * 1.45) continue;
+        if (getPathDistance(x, z).dist < getPathDistance(x, z).width * 1.55) continue;
+        const h = getTerrainHeight(x, z);
+        if (h < 3.0 || h > 52) continue;
+        let blocked = false;
+        for (let k = 0; k < colliders.length; k++) {
+          const c = colliders[k];
+          if (Math.hypot(x - c.x, z - c.z) < c.radius + 4.8) { blocked = true; break; }
+        }
+        if (!blocked) {
+          const scale = 0.85 + rand() * 0.58;
+          const rotY = rand() * Math.PI * 2;
+          oakPlacements.push({ x, z, scale, rotY });
+          colliders.push({ x, z, radius: 0.65 * scale, type: 'tree' });
+          break;
+        }
+      }
+    }
+  }
+  // Light scattered trees elsewhere on the island
+  for (let i = 0; i < 85; i++) {
+    tryPlace(34, 5.5, (x, z) => {
+      if (getRiverDistance(x, z).dist < getRiverDistance(x, z).width * 1.5) return;
+      if (getPathDistance(x, z).dist < getPathDistance(x, z).width * 1.6) return;
       const scale = 0.85 + rand() * 0.55;
       const rotY = rand() * Math.PI * 2;
       oakPlacements.push({ x, z, scale, rotY });
@@ -842,6 +1041,121 @@ function scatterWorldObjects() {
 }
 
 
+function buildWoodenBridges() {
+  const deckMat = new THREE.MeshStandardMaterial({ color: 0x7c5333, roughness: 0.90, metalness: 0.04 });
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x4b311d, roughness: 0.92, metalness: 0.05 });
+
+  for (let i = 0; i < BRIDGES.length; i++) {
+    const b = BRIDGES[i];
+    const g = new THREE.Group();
+    g.position.set(b.x, CLIFF_HEIGHT_BASE - 0.1, b.z);
+    g.rotation.y = b.rotY;
+
+    const planks = 14;
+    const plankLen = b.length / planks;
+    for (let p = 0; p < planks; p++) {
+      const lx = -b.length * 0.5 + (p + 0.5) * plankLen;
+      const t = Math.abs(lx) / (b.length * 0.5);
+      const arch = (1 - t * t) * 1.15;
+      const plank = new THREE.Mesh(
+        new THREE.BoxGeometry(plankLen * 0.90, 0.24, b.width),
+        deckMat
+      );
+      plank.position.set(lx, arch - 0.12, 0);
+      plank.rotation.z = -(2 * lx / Math.pow(b.length * 0.5, 2)) * 1.15 * 0.5;
+      g.add(plank);
+    }
+
+    // Side rails & support posts
+    const postCount = 5;
+    for (const side of [-1, 1]) {
+      const pz = side * (b.width * 0.5 - 0.18);
+      for (let p = 0; p < postCount; p++) {
+        const lx = -b.length * 0.45 + (p / (postCount - 1)) * (b.length * 0.90);
+        const t = Math.abs(lx) / (b.length * 0.5);
+        const arch = (1 - t * t) * 1.15;
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.35, 0.24), postMat);
+        post.position.set(lx, arch + 0.48, pz);
+        g.add(post);
+      }
+      // Curved handrail segments
+      for (let p = 0; p < postCount - 1; p++) {
+        const x0 = -b.length * 0.45 + (p / (postCount - 1)) * (b.length * 0.90);
+        const x1 = -b.length * 0.45 + ((p + 1) / (postCount - 1)) * (b.length * 0.90);
+        const y0 = (1 - Math.pow(Math.abs(x0) / (b.length * 0.5), 2)) * 1.15 + 1.02;
+        const y1 = (1 - Math.pow(Math.abs(x1) / (b.length * 0.5), 2)) * 1.15 + 1.02;
+        const segLen = Math.hypot(x1 - x0, y1 - y0);
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.14, 0.16), deckMat);
+        rail.position.set((x0 + x1) * 0.5, (y0 + y1) * 0.5, pz);
+        rail.rotation.z = Math.atan2(y1 - y0, x1 - x0);
+        g.add(rail);
+      }
+    }
+
+    scene.add(g);
+  }
+}
+
+function buildRudimentaryHouses() {
+  // 2 rustic cabins flanking the campfire (complementing the hero cottage from cottage.js)
+  const cabins = [
+    { x: 18, z: -12, rotY: -0.78, w: 5.2, d: 4.4, h: 3.1 },
+    { x: -16, z: 14, rotY: 2.35, w: 4.8, d: 4.2, h: 2.9 }
+  ];
+
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xb78b5e, roughness: 0.92 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x4b2f1c, roughness: 0.9 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x5c3a24, roughness: 0.94, flatShading: true });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6b6f75, roughness: 0.95 });
+  const winGlowMat = new THREE.MeshBasicMaterial({ color: 0xffc86b });
+
+  for (let i = 0; i < cabins.length; i++) {
+    const c = cabins[i];
+    const groundY = getTerrainHeight(c.x, c.z);
+    const g = new THREE.Group();
+    g.position.set(c.x, groundY - 0.18, c.z);
+    g.rotation.y = c.rotY;
+
+    // Stone plinth
+    const base = new THREE.Mesh(new THREE.BoxGeometry(c.w + 0.35, 0.55, c.d + 0.35), stoneMat);
+    base.position.y = 0.27;
+    g.add(base);
+
+    // Timber walls
+    const body = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h, c.d), wallMat);
+    body.position.y = 0.55 + c.h * 0.5;
+    g.add(body);
+
+    // Pitched roof (triangular prism via ConeGeometry with 4 sides rotated 45 deg)
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(c.w, c.d) * 0.78, 2.55, 4), roofMat);
+    roof.position.y = 0.55 + c.h + 1.15;
+    roof.rotation.y = Math.PI / 4;
+    roof.scale.set(c.w / Math.max(c.w, c.d) * 1.12, 1, c.d / Math.max(c.w, c.d) * 1.12);
+    g.add(roof);
+
+    // Stone chimney
+    const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.75, 2.2, 0.75), stoneMat);
+    chimney.position.set(c.w * 0.28, 0.55 + c.h + 1.15, -c.d * 0.22);
+    g.add(chimney);
+
+    // Recessed front door
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.05, 0.14), trimMat);
+    door.position.set(0, 0.55 + 1.02, c.d * 0.5 + 0.03);
+    g.add(door);
+
+    // Glowing amber windows on front & sides
+    const fw = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.85, 0.12), winGlowMat);
+    fw.position.set(c.w * 0.30, 0.55 + 1.72, c.d * 0.5 + 0.04);
+    g.add(fw);
+    const sw = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.85, 0.85), winGlowMat);
+    sw.position.set(-c.w * 0.5 - 0.04, 0.55 + 1.72, 0);
+    g.add(sw);
+
+    scene.add(g);
+    colliders.push({ x: c.x, z: c.z, radius: Math.max(c.w, c.d) * 0.56, type: 'cabin' });
+  }
+}
+
 export function initTerrain(targetScene) {
   scene = targetScene;
   buildIslandTerrain();
@@ -852,6 +1166,8 @@ export function initTerrain(targetScene) {
   scene.add(volcanoHalo);
   scene.add(volcanoLight);
   scene.add(plumePoints);
+  buildWoodenBridges();
+  buildRudimentaryHouses();
   buildUnderwaterWorld();
   scatterWorldObjects();
 }

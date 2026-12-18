@@ -13,10 +13,11 @@ import {
   rand,
   getTerrainHeight,
   initTerrain,
+  getBridgeDeckY,
   updateOcean,
   updateVolcanoPlume,
   updateUnderwater
-} from './terrain.js?v=0.30';
+} from './terrain.js?v=0.31';
 import {
   cottagePos,
   loadCottage,
@@ -25,7 +26,7 @@ import {
   updateCottageChest,
   setCottageInside,
   applyCottagePhysics
-} from './cottage.js?v=0.30';
+} from './cottage.js?v=0.31';
 
 // =========================================================================
 // WORLD CONFIGURATION
@@ -753,92 +754,49 @@ function drawCircleBase(ctx, borderColor = 'rgba(255,255,255,0.45)', bgFill = 'r
   ctx.clip();
 }
 
+const minimapImg = new Image();
+let minimapImgReady = false;
+minimapImg.onload = () => { minimapImgReady = true; };
+minimapImg.src = './assets/minimap.png?v=0.31';
+
 function drawMinimap(px, pz, yawRad) {
-  drawCircleBase(minimapCtx, 'rgba(96, 165, 250, 0.65)', 'rgba(8, 34, 64, 0.90)');
-  const scale = 112 / WORLD_RADIUS;
-
+  minimapCtx.clearRect(0, 0, 256, 256);
+  minimapCtx.save();
   minimapCtx.beginPath();
-  for (let i = 0; i < beachOutline.length; i++) {
-    const pt = beachOutline[i];
-    const mx = 128 + pt.x * scale;
-    const my = 128 + pt.z * scale;
-    if (i === 0) minimapCtx.moveTo(mx, my);
-    else minimapCtx.lineTo(mx, my);
-  }
-  minimapCtx.closePath();
-  minimapCtx.fillStyle = '#e6cf9a';
-  minimapCtx.fill();
+  minimapCtx.arc(128, 128, 126, 0, Math.PI * 2);
+  minimapCtx.clip();
 
-  minimapCtx.beginPath();
-  for (let i = 0; i < cliffOutline.length; i++) {
-    const pt = cliffOutline[i];
-    const mx = 128 + pt.x * scale;
-    const my = 128 + pt.z * scale;
-    if (i === 0) minimapCtx.moveTo(mx, my);
-    else minimapCtx.lineTo(mx, my);
-  }
-  minimapCtx.closePath();
-  minimapCtx.fillStyle = '#2e6f38';
-  minimapCtx.fill();
-  minimapCtx.lineWidth = 2.5;
-  minimapCtx.strokeStyle = '#7c7465';
-  minimapCtx.stroke();
-
-  for (let i = 0; i < colliders.length; i += 2) {
-    const c = colliders[i];
-    const mx = 128 + c.x * scale;
-    const my = 128 + c.z * scale;
-    minimapCtx.fillStyle = c.type === 'tree' ? 'rgba(134, 239, 172, 0.45)' : 'rgba(203, 213, 225, 0.4)';
-    minimapCtx.fillRect(mx - 1.5, my - 1.5, 3, 3);
+  if (minimapImgReady) {
+    minimapCtx.drawImage(minimapImg, 0, 0, 256, 256);
+  } else {
+    minimapCtx.fillStyle = 'rgba(8, 34, 64, 0.90)';
+    minimapCtx.fillRect(0, 0, 256, 256);
   }
 
-  // Lakes on minimap
-  minimapCtx.fillStyle = 'rgba(14, 116, 144, 0.85)';
-  for (let i = 0; i < LAKES.length; i++) {
-    const lake = LAKES[i];
-    minimapCtx.beginPath();
-    minimapCtx.arc(128 + lake.x * scale, 128 + lake.z * scale, Math.max(4, lake.r * scale * 0.72), 0, Math.PI * 2);
-    minimapCtx.fill();
-  }
+  // World -> minimap glass coordinates (matches center campfire offset in artwork)
+  const scale = 96 / WORLD_RADIUS;
+  const dotX = THREE.MathUtils.clamp(128 + px * scale, 34, 222);
+  const dotY = THREE.MathUtils.clamp(142 + pz * scale, 34, 222);
 
-  // Volcano on minimap
-  minimapCtx.fillStyle = '#57534e';
-  minimapCtx.beginPath();
-  minimapCtx.arc(128 + VOLCANO.x * scale, 128 + VOLCANO.z * scale, VOLCANO.radius * scale * 0.75, 0, Math.PI * 2);
-  minimapCtx.fill();
-  minimapCtx.fillStyle = '#ff4d0a';
-  minimapCtx.beginPath();
-  minimapCtx.arc(128 + VOLCANO.x * scale, 128 + VOLCANO.z * scale, 4.5, 0, Math.PI * 2);
-  minimapCtx.fill();
-
-  minimapCtx.fillStyle = '#fb923c';
-  minimapCtx.beginPath();
-  minimapCtx.arc(128 + campfirePos.x * scale, 128 + campfirePos.z * scale, 4, 0, Math.PI * 2);
-  minimapCtx.fill();
-
-  minimapCtx.fillStyle = '#fde68a';
-  minimapCtx.fillRect(128 + cottagePos.x * scale - 4, 128 + cottagePos.z * scale - 4, 8, 8);
-
-  const dotX = 128 + px * scale;
-  const dotY = 128 + pz * scale;
-
+  // Player heading cone
   minimapCtx.save();
   minimapCtx.translate(dotX, dotY);
   minimapCtx.rotate(-yawRad);
   minimapCtx.beginPath();
   minimapCtx.moveTo(0, 0);
-  minimapCtx.lineTo(-13, -26);
-  minimapCtx.lineTo(13, -26);
+  minimapCtx.lineTo(-10, -22);
+  minimapCtx.lineTo(10, -22);
   minimapCtx.closePath();
-  minimapCtx.fillStyle = 'rgba(56, 189, 248, 0.4)';
+  minimapCtx.fillStyle = 'rgba(56, 189, 248, 0.45)';
   minimapCtx.fill();
   minimapCtx.restore();
 
+  // Player marker dot
   minimapCtx.beginPath();
-  minimapCtx.arc(dotX, dotY, 7, 0, Math.PI * 2);
+  minimapCtx.arc(dotX, dotY, 6, 0, Math.PI * 2);
   minimapCtx.fillStyle = '#38bdf8';
   minimapCtx.fill();
-  minimapCtx.lineWidth = 3;
+  minimapCtx.lineWidth = 2.5;
   minimapCtx.strokeStyle = '#ffffff';
   minimapCtx.stroke();
 
@@ -1250,7 +1208,7 @@ function updatePlayer(dt) {
 
   const vrSeatedOffset = (isSeated && renderer.xr.isPresenting) ? SEATED_VR_OFFSET : 0;
 
-  let walkY = getTerrainHeight(playerRig.position.x, playerRig.position.z);
+  let walkY = Math.max(getTerrainHeight(playerRig.position.x, playerRig.position.z), getBridgeDeckY(playerRig.position.x, playerRig.position.z));
 
   walkY = applyCottagePhysics(playerRig, getTerrainHeight, PLAYER_RADIUS, vrSeatedOffset, walkY);
 
