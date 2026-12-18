@@ -17,7 +17,7 @@ import {
   updateOcean,
   updateVolcanoPlume,
   updateUnderwater
-} from './terrain.js?v=0.31';
+} from './terrain.js?v=0.32';
 import {
   cottagePos,
   loadCottage,
@@ -26,7 +26,7 @@ import {
   updateCottageChest,
   setCottageInside,
   applyCottagePhysics
-} from './cottage.js?v=0.31';
+} from './cottage.js?v=0.32';
 
 // =========================================================================
 // WORLD CONFIGURATION
@@ -757,7 +757,7 @@ function drawCircleBase(ctx, borderColor = 'rgba(255,255,255,0.45)', bgFill = 'r
 const minimapImg = new Image();
 let minimapImgReady = false;
 minimapImg.onload = () => { minimapImgReady = true; };
-minimapImg.src = './assets/minimap.png?v=0.31';
+minimapImg.src = './assets/minimap.png?v=0.32';
 
 function drawMinimap(px, pz, yawRad) {
   minimapCtx.clearRect(0, 0, 256, 256);
@@ -773,32 +773,29 @@ function drawMinimap(px, pz, yawRad) {
     minimapCtx.fillRect(0, 0, 256, 256);
   }
 
-  // World -> minimap glass coordinates (matches center campfire offset in artwork)
-  const scale = 96 / WORLD_RADIUS;
-  const dotX = THREE.MathUtils.clamp(128 + px * scale, 34, 222);
-  const dotY = THREE.MathUtils.clamp(142 + pz * scale, 34, 222);
+  // World -> minimap glass coordinates (calibrated to campfire & volcano crater pixels)
+  const scale = 0.244;
+  const arrowX = THREE.MathUtils.clamp(131.7 + px * scale, 34, 222);
+  const arrowY = THREE.MathUtils.clamp(144.7 + pz * scale, 34, 222);
 
-  // Player heading cone
+  // Single moving, rotating navigation arrow pointing in facing direction
   minimapCtx.save();
-  minimapCtx.translate(dotX, dotY);
+  minimapCtx.translate(arrowX, arrowY);
   minimapCtx.rotate(-yawRad);
   minimapCtx.beginPath();
-  minimapCtx.moveTo(0, 0);
-  minimapCtx.lineTo(-10, -22);
-  minimapCtx.lineTo(10, -22);
+  minimapCtx.moveTo(0, -13);   // tip
+  minimapCtx.lineTo(9, 10);    // right wing
+  minimapCtx.lineTo(0, 5);     // inner notch
+  minimapCtx.lineTo(-9, 10);   // left wing
   minimapCtx.closePath();
-  minimapCtx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+  minimapCtx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+  minimapCtx.shadowBlur = 4;
+  minimapCtx.fillStyle = '#38e8ff';
   minimapCtx.fill();
-  minimapCtx.restore();
-
-  // Player marker dot
-  minimapCtx.beginPath();
-  minimapCtx.arc(dotX, dotY, 6, 0, Math.PI * 2);
-  minimapCtx.fillStyle = '#38bdf8';
-  minimapCtx.fill();
-  minimapCtx.lineWidth = 2.5;
+  minimapCtx.lineWidth = 2.2;
   minimapCtx.strokeStyle = '#ffffff';
   minimapCtx.stroke();
+  minimapCtx.restore();
 
   minimapCtx.restore();
 }

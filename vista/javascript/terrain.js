@@ -33,12 +33,12 @@ for (let i = 0; i < 180; i++) {
   beachOutline.push({ x: Math.cos(theta) * rBeach, z: Math.sin(theta) * rBeach });
 }
 
-export const VOLCANO = { x: -175, z: -155, radius: 98, height: 70, craterR: 22 };
+export const VOLCANO = { x: -175, z: -249, radius: 98, height: 70, craterR: 22 };
 
 // 2 lakes matching the reference minimap (large NE lake + smaller SW lake)
 export const LAKES = [
-  { x: 82, z: -118, r: 62, depth: 19.5 },
-  { x: -108, z: 96, r: 44, depth: 19.0 }
+  { x: 70, z: -155, r: 62, depth: 19.5 },
+  { x: -115, z: 76, r: 44, depth: 19.0 }
 ];
 
 // Rivers matching the reference minimap (main east river + west volcano river)
@@ -75,7 +75,8 @@ export const RIVERS = [
     name: 'west_volcano',
     width: 10,
     points: [
-      { x: -156, z: -84 },
+      { x: -162, z: -162 },
+      { x: -154, z: -96 },
       { x: -152, z: -28 },
       { x: -176, z: 22 },
       { x: -162, z: 68 },
