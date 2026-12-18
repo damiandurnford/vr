@@ -322,18 +322,18 @@ export function getCountrysideHeight(x, z) {
     }
   }
 
-  // Riverbeds + GUARANTEED higher banks on BOTH sides with gentle climb-out slope
+  // Riverbeds + GUARANTEED higher banks on BOTH sides with deep floor so terrain triangles never poke through
   const rInfo = sampleRiver(x, z);
-  const chanHalf = rInfo.width * 0.48;
-  const bankOuter = rInfo.width * 2.25;
+  const chanHalf = rInfo.width * 0.62;
+  const bankOuter = rInfo.width * 2.45;
   if (rInfo.dist < bankOuter && ld > CENTRAL_LAKE.r * 0.65 && vDist > VOLCANO.craterR * 1.4) {
-    if (rInfo.dist < chanHalf * 1.1) {
-      // Deep channel bed strictly below water surface
-      const ct = 1 - THREE.MathUtils.smoothstep(rInfo.dist, chanHalf * 0.2, chanHalf * 1.1);
-      h = THREE.MathUtils.lerp(h, rInfo.waterY - 1.25, ct * 0.98);
+    if (rInfo.dist < chanHalf * 1.25) {
+      // Wide, deep channel bed strictly below water surface so coarse triangles can't bridge across
+      const ct = 1 - THREE.MathUtils.smoothstep(rInfo.dist, chanHalf * 0.55, chanHalf * 1.25);
+      h = THREE.MathUtils.lerp(h, rInfo.waterY - 2.15, ct * 0.99);
     } else {
       // Ensure BOTH banks are strictly higher than the river water level!
-      const bt = 1 - THREE.MathUtils.smoothstep(rInfo.dist, chanHalf * 1.1, bankOuter);
+      const bt = 1 - THREE.MathUtils.smoothstep(rInfo.dist, chanHalf * 1.25, bankOuter);
       const minBankY = rInfo.waterY + 1.15;
       if (h < minBankY) {
         h = THREE.MathUtils.lerp(h, minBankY, bt * 0.95);
@@ -427,7 +427,7 @@ function createGrassTextures() {
 }
 
 function buildIslandTerrain() {
-  const radialSegs = 152, angularSegs = 184, maxMeshR = WORLD_RADIUS + 26;
+  const radialSegs = 196, angularSegs = 224, maxMeshR = WORLD_RADIUS + 26;
   const positions = [], colors = [], uvs = [], indices = [];
 
   const cLowGrass = new THREE.Color(0x3a8436), cMidGrass = new THREE.Color(0x4f9f41), cHighGrass = new THREE.Color(0x78b854);
