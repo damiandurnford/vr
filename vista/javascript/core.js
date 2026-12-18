@@ -16,7 +16,7 @@ import {
   updateOcean,
   updateVolcanoPlume,
   updateUnderwater
-} from './terrain.js?v=0.29';
+} from './terrain.js?v=0.30';
 import {
   cottagePos,
   loadCottage,
@@ -25,7 +25,7 @@ import {
   updateCottageChest,
   setCottageInside,
   applyCottagePhysics
-} from './cottage.js?v=0.29';
+} from './cottage.js?v=0.30';
 
 // =========================================================================
 // WORLD CONFIGURATION
@@ -508,6 +508,7 @@ function createArticulatedHand(handedness) {
   });
 
   const handGroup = new THREE.Group();
+  handGroup.scale.setScalar(1.38); // Larger, more readable VR hands
   root.add(handGroup);
 
   // Rounded-square palm connecting to the very base of all 4 fingers and thumb
