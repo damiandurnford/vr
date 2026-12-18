@@ -66,9 +66,8 @@ export const RIVERS = [
       { x: 182, z: 22,  y: 6.0 },   // East cascade top
       { x: 202, z: 18,  y: 2.8 },   // East cascade plunge
       { x: 238, z: 6,   y: 1.6 },
-      { x: 274, z: 12,  y: 0.7 },
-      { x: 312, z: 12,  y: 0.1 },
-      { x: 375, z: 12,  y: 0.0 }    // Well into east harbour ocean
+      { x: 262, z: 10,  y: 0.5 },
+      { x: 278, z: 12,  y: 0.05 }   // Stops cleanly at the stone-walled East Harbour estuary
     ]
   },
   {
@@ -148,10 +147,11 @@ export const HOUSES = [
 
 // Wooden bridges spanning the bendy rivers wherever paths cross them
 export const BRIDGES = [
-  { x: -24,  z: -36, width: 5.6, length: 30, rotY: 1.856, baseY: 9.8 }, // Hub <-> North Walled Town & Lake
-  { x: 150,  z: -10, width: 5.6, length: 30, rotY: 0.330, baseY: 8.4 }, // Hub <-> East Harbour Village
-  { x: -126, z: 42,  width: 5.2, length: 30, rotY: 2.189, baseY: 8.6 }, // Hub <-> West Tree Village / Waterfall
-  { x: 238,  z: 6,   width: 5.4, length: 30, rotY: 1.654, baseY: 3.2 }  // Harbour village north <-> south bridge
+  { x: -24,  z: -36,   width: 5.6, length: 30, rotY: 1.856, baseY: 9.8 }, // Hub <-> North Walled Town & Lake
+  { x: 116,  z: -82.3, width: 5.4, length: 30, rotY: 1.310, baseY: 9.5 }, // Hub <-> Lakeside Landing crossing
+  { x: 150,  z: -10,   width: 5.6, length: 30, rotY: 0.330, baseY: 8.4 }, // Hub <-> East Harbour Village
+  { x: -126, z: 42,    width: 5.2, length: 30, rotY: 2.189, baseY: 8.6 }, // Hub <-> West Tree Village / Waterfall
+  { x: 238,  z: 6,     width: 5.4, length: 30, rotY: 1.654, baseY: 3.2 }  // Harbour village north <-> south bridge
 ];
 
 // Dirt path network linking the hero cottage hub across all bridges to towns & houses
@@ -248,12 +248,12 @@ export function getBridgeDeckY(x, z) {
       return b.baseY + (1 - t * t) * 1.1;
     }
   }
-  // E-shaped East Harbour: middle timber pier + north & south stone breakwater arms
-  if (x >= 272 && x <= 334 && Math.abs(z - 12) <= 3.8) return 1.55;
-  if (x >= 280 && x <= 340 && Math.abs(z + 26) <= 3.2) return 2.25;
-  if (x >= 280 && x <= 340 && Math.abs(z - 50) <= 3.2) return 2.25;
-  if (x >= 335 && x <= 342 && z >= -26 && z <= -8) return 2.25;
-  if (x >= 335 && x <= 342 && z >= 32 && z <= 50) return 2.25;
+  // Larger E-shaped East Harbour: middle timber pier (anchored inland at x=262) + north & south stone breakwater arms
+  if (x >= 262 && x <= 358 && Math.abs(z - 12) <= 4.2) return 1.65;
+  if (x >= 274 && x <= 372 && Math.abs(z + 44) <= 3.6) return 2.45;
+  if (x >= 274 && x <= 372 && Math.abs(z - 68) <= 3.6) return 2.45;
+  if (x >= 364 && x <= 372 && z >= -44 && z <= -18) return 2.45;
+  if (x >= 364 && x <= 372 && z >= 42 && z <= 68) return 2.45;
   return -Infinity;
 }
 
@@ -310,17 +310,17 @@ export function getCountrysideHeight(x, z) {
     }
   }
 
-  // Gentle slope down toward the East Harbour shoreline + deep carved E-harbour basin
-  if (x > 215 && Math.abs(z - 12) < 98) {
-    const ht = THREE.MathUtils.smoothstep(x, 215, 290);
-    h = THREE.MathUtils.lerp(h, 2.8, ht * 0.78);
+  // Gentle slope down toward the East Harbour shoreline + LARGER deep carved E-harbour basin
+  if (x > 215 && Math.abs(z - 12) < 118) {
+    const ht = THREE.MathUtils.smoothstep(x, 215, 276);
+    h = THREE.MathUtils.lerp(h, 2.5, ht * 0.82);
   }
-  const harbDx = x - 318;
+  const harbDx = x - 332;
   const harbDz = z - 12;
-  const harbDist = Math.hypot(harbDx * 0.95, harbDz * 1.05);
-  if (harbDist < 48 && x > 276) {
-    const hbT = 1 - THREE.MathUtils.smoothstep(harbDist, 26, 48);
-    h = Math.min(h, THREE.MathUtils.lerp(h, SEA_LEVEL - 2.8, hbT));
+  const harbDist = Math.hypot(harbDx * 0.88, harbDz * 0.92);
+  if (harbDist < 62 && x > 278) {
+    const hbT = 1 - THREE.MathUtils.smoothstep(harbDist, 38, 62);
+    h = Math.min(h, THREE.MathUtils.lerp(h, SEA_LEVEL - 3.2, hbT));
   }
 
   // Wide flat ground pads around ALL 26 houses (ample flat yard space around each house!)
@@ -423,6 +423,20 @@ export function getTerrainHeight(x, z) {
       const targetY = est.dist < halfW ? SEA_LEVEL - 1.6 : SEA_LEVEL + 0.6;
       if (h > targetY) {
         h = THREE.MathUtils.lerp(h, targetY, ct * 0.96);
+      }
+    }
+  }
+
+  // Carve an open channel straight through the beach/coastline so the E-shaped East Harbour opens into the ocean
+  if (x > 274 && z > -56 && z < 80) {
+    const channelHalfZ = THREE.MathUtils.lerp(56, 44, THREE.MathUtils.smoothstep(x, 345, 420));
+    const dz = Math.abs(z - 12);
+    if (dz < channelHalfZ + 14) {
+      const sideT = 1 - THREE.MathUtils.smoothstep(dz, channelHalfZ - 4, channelHalfZ + 14);
+      const eastT = THREE.MathUtils.smoothstep(x, 274, 286);
+      const targetY = SEA_LEVEL - 3.6;
+      if (h > targetY) {
+        h = THREE.MathUtils.lerp(h, targetY, sideT * eastT);
       }
     }
   }
@@ -719,82 +733,128 @@ function buildBridgesAndHarbour() {
     scene.add(g);
   }
 
-  // E-shaped East Harbour (matching reference sketch): open sheltered basin with NO dam across the river!
+  // Larger E-shaped East Harbour with stone estuary retaining wall, land-anchored jetty & 3 bobbing boats
   const harbourLanternMat = new THREE.MeshBasicMaterial({ color: 0xffd27a });
+  const quayCapMat = new THREE.MeshStandardMaterial({ color: 0x848990, roughness: 0.90 });
 
-  // North stone breakwater arm (top bar of the E) + hook south
-  const northArm = new THREE.Mesh(new THREE.BoxGeometry(62, 3.8, 6.2), stoneMat);
-  northArm.position.set(310, 0.4, -26);
+  // Stone retaining walls around the inner/back Estuary shoreline holding the water cleanly in
+  // (split neatly around the central jetty / river culvert so water flows smoothly into the basin)
+  const backWallN = new THREE.Mesh(new THREE.BoxGeometry(5.6, 5.2, 52), stoneMat);
+  backWallN.position.set(277, 0.8, -19);
+  scene.add(backWallN);
+  const backWallS = new THREE.Mesh(new THREE.BoxGeometry(5.6, 5.2, 52), stoneMat);
+  backWallS.position.set(277, 0.8, 43);
+  scene.add(backWallS);
+  // Decorative stone coping ledges along the inner retaining walls
+  for (const cz of [-19, 43]) {
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.55, 52.5), quayCapMat);
+    cap.position.set(277, 3.55, cz);
+    scene.add(cap);
+  }
+
+  // North stone breakwater arm (top bar of the larger E) + hook south
+  const northArm = new THREE.Mesh(new THREE.BoxGeometry(96, 5.0, 7.2), stoneMat);
+  northArm.position.set(322, -0.05, -44);
   scene.add(northArm);
-  const northHook = new THREE.Mesh(new THREE.BoxGeometry(6.6, 4.0, 22), stoneMat);
-  northHook.position.set(338.5, 0.5, -16);
+  const northHook = new THREE.Mesh(new THREE.BoxGeometry(7.6, 5.2, 28), stoneMat);
+  northHook.position.set(367.5, 0.05, -31);
   scene.add(northHook);
 
-  // South stone breakwater arm (bottom bar of the E) + hook north
-  const southArm = new THREE.Mesh(new THREE.BoxGeometry(62, 3.8, 6.2), stoneMat);
-  southArm.position.set(310, 0.4, 50);
+  // South stone breakwater arm (bottom bar of the larger E) + hook north
+  const southArm = new THREE.Mesh(new THREE.BoxGeometry(96, 5.0, 7.2), stoneMat);
+  southArm.position.set(322, -0.05, 68);
   scene.add(southArm);
-  const southHook = new THREE.Mesh(new THREE.BoxGeometry(6.6, 4.0, 22), stoneMat);
-  southHook.position.set(338.5, 0.5, 40);
+  const southHook = new THREE.Mesh(new THREE.BoxGeometry(7.6, 5.2, 28), stoneMat);
+  southHook.position.set(367.5, 0.05, 55);
   scene.add(southHook);
 
   // Stone lantern beacons at the two harbour mouth pierheads
-  for (const lz of [-7.5, 31.5]) {
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.4, 4.6, 8), stoneMat);
-    base.position.set(338.5, 1.3, lz);
+  for (const lz of [-18.5, 42.5]) {
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.1, 5.6, 8), stoneMat);
+    base.position.set(367.5, 1.3, lz);
     scene.add(base);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 3.4, 6), postMat);
-    pole.position.set(338.5, 5.2, lz);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 3.8, 6), postMat);
+    pole.position.set(367.5, 5.9, lz);
     scene.add(pole);
-    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.52, 8, 8), harbourLanternMat);
-    glow.position.set(338.5, 7.1, lz);
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.62, 8, 8), harbourLanternMat);
+    glow.position.set(367.5, 8.0, lz);
     scene.add(glow);
   }
 
-  // Wide central walkable wooden pier (middle bar of the E)
-  const centerPier = new THREE.Mesh(new THREE.BoxGeometry(60, 0.65, 7.2), deckMat);
-  centerPier.position.set(304, 1.25, 12);
+  // Wide central walkable wooden Jetty (middle bar of the E) anchored solidly into dry land at x=262!
+  const centerPier = new THREE.Mesh(new THREE.BoxGeometry(96, 0.72, 8.2), deckMat);
+  centerPier.position.set(310, 1.30, 12);
   scene.add(centerPier);
+  // Support pilings extending deep into the harbour bed along both sides of the jetty
+  for (let px = 276; px <= 354; px += 13) {
+    for (const pz of [8.2, 15.8]) {
+      const pile = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 5.6, 8), postMat);
+      pile.position.set(px, -1.3, pz);
+      scene.add(pile);
+    }
+  }
 
-  // Small angled timber finger jetties tucked inside the upper & lower bays of the E
+  // Small angled timber finger jetties tucked firmly against the north/south/back seawalls
   const fingers = [
-    { x: 300, z: -16, len: 14, rot: 0.42 },
-    { x: 318, z: -18, len: 12, rot: 0.08 },
-    { x: 302, z: 40,  len: 14, rot: -0.38 },
-    { x: 320, z: 41,  len: 12, rot: -0.08 }
+    { x: 298, z: -32, len: 18, rot: 0.36 },
+    { x: 326, z: -34, len: 16, rot: 0.12 },
+    { x: 300, z: 56,  len: 18, rot: -0.34 },
+    { x: 328, z: 58,  len: 16, rot: -0.10 }
   ];
   for (let i = 0; i < fingers.length; i++) {
     const f = fingers[i];
-    const fj = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.48, f.len), deckMat);
-    fj.position.set(f.x, 1.05, f.z);
+    const fj = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.52, f.len), deckMat);
+    fj.position.set(f.x, 1.15, f.z);
     fj.rotation.y = f.rot;
     scene.add(fj);
   }
 
-  // Wooden mooring bollards along the central E-pier
-  for (const [bx, bz] of [[284, 8.8],[298, 8.8],[312, 8.8],[328, 8.8],[284, 15.2],[298, 15.2],[312, 15.2],[328, 15.2]]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, 2.2, 8), postMat);
-    post.position.set(bx, 1.1, bz);
+  // Wooden mooring bollards & lanterns along the central E-jetty
+  for (const [bx, bz] of [[276, 8.4],[294, 8.4],[312, 8.4],[330, 8.4],[348, 8.4],[276, 15.6],[294, 15.6],[312, 15.6],[330, 15.6],[348, 15.6]]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, 2.3, 8), postMat);
+    post.position.set(bx, 1.25, bz);
     scene.add(post);
   }
 
-  // Two bobbing wooden sailboats moored clearly in deep open harbour water inside/outside the E mouth
+  // Two classic bobbing wooden sailboats moored in the upper & lower bays of the E harbour
   const hullMat = new THREE.MeshStandardMaterial({ color: 0x5c361e, roughness: 0.85 });
   const sailMat = new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 0.8, side: THREE.DoubleSide });
-  for (const [bx, bz, rot] of [[322, -6, 0.25], [326, 28, -0.32]]) {
+  const redSailMat = new THREE.MeshStandardMaterial({ color: 0xb94a3e, roughness: 0.82, side: THREE.DoubleSide });
+  for (const [bx, bz, rot] of [[338, -14, 0.28], [336, 38, -0.30]]) {
     const boat = new THREE.Group();
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(8.5, 1.5, 3.6), hullMat);
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(9.2, 1.6, 3.8), hullMat);
     hull.position.y = 0.4; boat.add(hull);
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 8.5, 8), postMat);
-    mast.position.set(0.4, 4.6, 0); boat.add(mast);
-    const sailGeo = new THREE.PlaneGeometry(4.4, 5.2);
-    const sail = new THREE.Mesh(sailGeo, sailMat);
-    sail.position.set(0.4, 5.1, 0.2); boat.add(sail);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.19, 9.0, 8), postMat);
+    mast.position.set(0.4, 4.8, 0); boat.add(mast);
+    const sail = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 5.6), sailMat);
+    sail.position.set(0.4, 5.3, 0.2); boat.add(sail);
     boat.position.set(bx, SEA_LEVEL + 0.1, bz);
     boat.rotation.y = rot;
     scene.add(boat);
     bobbingBoats.push({ boat, phase: bx * 0.1 });
   }
+
+  // Larger twin-masted harbour merchant boat with cabin, bowsprit & red-and-cream sails!
+  const ship = new THREE.Group();
+  const sHull = new THREE.Mesh(new THREE.BoxGeometry(14.5, 2.4, 5.4), hullMat);
+  sHull.position.y = 0.6; ship.add(sHull);
+  const sDeck = new THREE.Mesh(new THREE.BoxGeometry(13.6, 0.25, 4.8), deckMat);
+  sDeck.position.y = 1.85; ship.add(sDeck);
+  const sCabin = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.8, 3.8), deckMat);
+  sCabin.position.set(-4.2, 2.8, 0); ship.add(sCabin);
+  const bowsprit = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 5.2, 8), postMat);
+  bowsprit.rotation.z = -Math.PI / 2 + 0.25;
+  bowsprit.position.set(8.6, 2.1, 0); ship.add(bowsprit);
+  for (const [mx, mh, smat, sw, sh] of [[-1.2, 12.2, redSailMat, 6.2, 6.4], [3.6, 10.6, sailMat, 5.2, 5.4]]) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, mh, 8), postMat);
+    m.position.set(mx, mh * 0.5 + 1.2, 0); ship.add(m);
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), smat);
+    s.position.set(mx + 0.1, mh * 0.55 + 1.8, 0.25); ship.add(s);
+  }
+  ship.position.set(380, SEA_LEVEL + 0.12, 12);
+  ship.rotation.y = 0.18;
+  scene.add(ship);
+  bobbingBoats.push({ boat: ship, phase: 1.7 });
 }
 
 // =========================================================================

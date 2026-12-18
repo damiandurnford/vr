@@ -25,7 +25,7 @@ import {
   updateOcean,
   updateVolcanoPlume,
   updateUnderwater
-} from './terrain.js?v=0.42';
+} from './terrain.js?v=0.44';
 import {
   cottagePos,
   loadCottage,
@@ -34,8 +34,8 @@ import {
   updateCottageChest,
   setCottageInside,
   applyCottagePhysics
-} from './cottage.js?v=0.42';
-import { updateHouseDoors, applyHousesPhysics } from './houses.js?v=0.42';
+} from './cottage.js?v=0.44';
+import { updateHouseDoors, applyHousesPhysics } from './houses.js?v=0.44';
 
 // =========================================================================
 // WORLD CONFIGURATION
@@ -870,23 +870,28 @@ function drawMinimap(px, pz, yawRad) {
     minimapCtx.restore();
   }
 
-  // E-shaped East Harbour piers & breakwater
+  // Larger E-shaped East Harbour piers, estuary wall & breakwater
   minimapCtx.strokeStyle = '#d6d3d1';
-  minimapCtx.lineWidth = 2.6;
+  minimapCtx.lineWidth = 2.8;
   minimapCtx.lineCap = 'square';
   minimapCtx.beginPath();
-  minimapCtx.moveTo(128 + 280 * scale, 128 - 26 * scale);
-  minimapCtx.lineTo(128 + 338 * scale, 128 - 26 * scale);
-  minimapCtx.lineTo(128 + 338 * scale, 128 - 8 * scale);
-  minimapCtx.moveTo(128 + 280 * scale, 128 + 50 * scale);
-  minimapCtx.lineTo(128 + 338 * scale, 128 + 50 * scale);
-  minimapCtx.lineTo(128 + 338 * scale, 128 + 32 * scale);
+  // Back retaining wall
+  minimapCtx.moveTo(128 + 277 * scale, 128 - 44 * scale);
+  minimapCtx.lineTo(128 + 277 * scale, 128 + 68 * scale);
+  // North breakwater arm + south hook
+  minimapCtx.moveTo(128 + 274 * scale, 128 - 44 * scale);
+  minimapCtx.lineTo(128 + 368 * scale, 128 - 44 * scale);
+  minimapCtx.lineTo(128 + 368 * scale, 128 - 18 * scale);
+  // South breakwater arm + north hook
+  minimapCtx.moveTo(128 + 274 * scale, 128 + 68 * scale);
+  minimapCtx.lineTo(128 + 368 * scale, 128 + 68 * scale);
+  minimapCtx.lineTo(128 + 368 * scale, 128 + 42 * scale);
   minimapCtx.stroke();
   minimapCtx.strokeStyle = '#a16207';
-  minimapCtx.lineWidth = 2.4;
+  minimapCtx.lineWidth = 2.6;
   minimapCtx.beginPath();
-  minimapCtx.moveTo(128 + 274 * scale, 128 + 12 * scale);
-  minimapCtx.lineTo(128 + 332 * scale, 128 + 12 * scale);
+  minimapCtx.moveTo(128 + 262 * scale, 128 + 12 * scale);
+  minimapCtx.lineTo(128 + 358 * scale, 128 + 12 * scale);
   minimapCtx.stroke();
 
   // Elevated central lake
