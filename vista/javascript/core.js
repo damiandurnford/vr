@@ -639,19 +639,26 @@ function createArticulatedHand(handedness) {
     state.btn2Down = THREE.MathUtils.lerp(state.btn2Down, btn2Pressed, smooth);
 
     // Clean single-axis curl (+sign*Y wraps fingertips inward toward the palm around -Z)
-    const idxCurl = 0.38 + state.trigger * 0.88;
-    indexFinger.j1.rotation.y = sign * (idxCurl * 0.52);
-    indexFinger.j2.rotation.y = sign * (idxCurl * 0.85);
-    indexFinger.j3.rotation.y = sign * (idxCurl * 0.65);
+    // Index finger – driven by Trigger (pinch)
+    const idxCurl = 0.25 + state.trigger * 1.15;
+    indexFinger.j1.rotation.y = sign * (idxCurl * 0.55);
+    indexFinger.j2.rotation.y = sign * (idxCurl * 0.90);
+    indexFinger.j3.rotation.y = sign * (idxCurl * 0.70);
 
-    const gripCurl = 0.72 + state.grip * 0.78;
+    // Middle / Ring / Pinky – driven by Grip, with a boost from strong pinch
+    // This makes grip much more visible and also works better with hand tracking
+    const gripFromPinch = state.trigger > 0.6 ? (state.trigger - 0.6) * 1.8 : 0;
+    const combinedGrip = Math.min(1.0, state.grip * 1.4 + gripFromPinch);
+
+    const gripCurl = 0.18 + combinedGrip * 1.55;   // much larger range than before
+
     const gripFingers = [middleFinger, ringFinger, pinkyFinger];
     for (let i = 0; i < gripFingers.length; i++) {
       const f = gripFingers[i];
-      const spread = 1 + i * 0.04;
-      f.j1.rotation.y = sign * (gripCurl * 0.56 * spread);
-      f.j2.rotation.y = sign * (gripCurl * 0.90 * spread);
-      f.j3.rotation.y = sign * (gripCurl * 0.68 * spread);
+      const spread = 1 + i * 0.05;
+      f.j1.rotation.y = sign * (gripCurl * 0.60 * spread);
+      f.j2.rotation.y = sign * (gripCurl * 0.95 * spread);
+      f.j3.rotation.y = sign * (gripCurl * 0.75 * spread);
     }
 
     // Thumb rests naturally and curls downward/inward on touch or click
