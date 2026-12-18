@@ -25,7 +25,7 @@ import {
   updateOcean,
   updateVolcanoPlume,
   updateUnderwater
-} from './terrain.js?v=0.38';
+} from './terrain.js?v=0.42';
 import {
   cottagePos,
   loadCottage,
@@ -34,7 +34,8 @@ import {
   updateCottageChest,
   setCottageInside,
   applyCottagePhysics
-} from './cottage.js?v=0.38';
+} from './cottage.js?v=0.42';
+import { updateHouseDoors, applyHousesPhysics } from './houses.js?v=0.42';
 
 // =========================================================================
 // WORLD CONFIGURATION
@@ -869,6 +870,25 @@ function drawMinimap(px, pz, yawRad) {
     minimapCtx.restore();
   }
 
+  // E-shaped East Harbour piers & breakwater
+  minimapCtx.strokeStyle = '#d6d3d1';
+  minimapCtx.lineWidth = 2.6;
+  minimapCtx.lineCap = 'square';
+  minimapCtx.beginPath();
+  minimapCtx.moveTo(128 + 280 * scale, 128 - 26 * scale);
+  minimapCtx.lineTo(128 + 338 * scale, 128 - 26 * scale);
+  minimapCtx.lineTo(128 + 338 * scale, 128 - 8 * scale);
+  minimapCtx.moveTo(128 + 280 * scale, 128 + 50 * scale);
+  minimapCtx.lineTo(128 + 338 * scale, 128 + 50 * scale);
+  minimapCtx.lineTo(128 + 338 * scale, 128 + 32 * scale);
+  minimapCtx.stroke();
+  minimapCtx.strokeStyle = '#a16207';
+  minimapCtx.lineWidth = 2.4;
+  minimapCtx.beginPath();
+  minimapCtx.moveTo(128 + 274 * scale, 128 + 12 * scale);
+  minimapCtx.lineTo(128 + 332 * scale, 128 + 12 * scale);
+  minimapCtx.stroke();
+
   // Elevated central lake
   minimapCtx.fillStyle = '#0ea5e9';
   minimapCtx.beginPath();
@@ -1198,6 +1218,8 @@ let snapTurnReady = true;
 let snapCooldown = 0;
 let prevAButtonPressed = false;
 let prevXButtonPressed = false;
+let prevLeftStickClick = false;
+let isSprinting = false;
 
 function readInputs(dt) {
   let moveX = 0;
@@ -1228,6 +1250,13 @@ function readInputs(dt) {
           leftHand.updatePose(dt, triggerVal, gripVal, thumbRest, thumbOffset, rawAxX, rawAxY, btn1Pressed, btn2Pressed);
           if (Math.abs(rawAxX) > 0.1) moveX = rawAxX;
           if (Math.abs(rawAxY) > 0.1) moveY = rawAxY;
+
+          // Left Quest 3 thumbstick press-down (buttons[3]) toggles Sprint Mode
+          const stickClick = !!(gp.buttons[3] && (gp.buttons[3].pressed || gp.buttons[3].value > 0.5));
+          if (stickClick && !prevLeftStickClick) {
+            isSprinting = !isSprinting;
+          }
+          prevLeftStickClick = stickClick;
 
           const xPressed = !!(btn1 && (btn1.pressed || btn1.value > 0.5));
           if (xPressed && !prevXButtonPressed) {
@@ -1309,7 +1338,9 @@ function updatePlayer(dt) {
   rightVec.crossVectors(forwardVec, upAxis).normalize();
 
   const wadingRiver = !isUnderwater && isInRiver(playerRig.position.x, playerRig.position.z);
-  const speed = MOVE_SPEED * (isUnderwater ? UNDERWATER_SPEED_MULT : (wadingRiver ? 0.42 : 1.0));
+  const desktopSprint = !!(keys['ShiftLeft'] || keys['ShiftRight']);
+  const sprinting = !isUnderwater && !wadingRiver && (isSprinting || desktopSprint);
+  const speed = MOVE_SPEED * (isUnderwater ? UNDERWATER_SPEED_MULT : (wadingRiver ? 0.42 : (sprinting ? 1.85 : 1.0)));
   const forwardInput = -moveY;
   const strafeInput = moveX;
 
@@ -1323,11 +1354,14 @@ function updatePlayer(dt) {
     const stepDist = Math.hypot(stepX, stepZ);
     const nextX = playerRig.position.x + stepX;
     const nextZ = playerRig.position.z + stepZ;
-    const currH = Math.max(getTerrainHeight(playerRig.position.x, playerRig.position.z), getBridgeDeckY(playerRig.position.x, playerRig.position.z));
-    const nextH = Math.max(getTerrainHeight(nextX, nextZ), getBridgeDeckY(nextX, nextZ));
-    // Block uphill movement on slopes steeper than 45 degrees (rise / run > 1.0)
+    const currBridgeY = getBridgeDeckY(playerRig.position.x, playerRig.position.z);
+    const nextBridgeY = getBridgeDeckY(nextX, nextZ);
+    const currH = Math.max(getTerrainHeight(playerRig.position.x, playerRig.position.z), currBridgeY);
+    const nextH = Math.max(getTerrainHeight(nextX, nextZ), nextBridgeY);
+    // Block uphill movement on slopes steeper than 45 degrees, except swimming, wading out of rivers, or stepping onto/off bridges
     const uphillSlope = stepDist > 1e-4 ? (nextH - currH) / stepDist : 0;
-    if (uphillSlope <= 1.0 || isUnderwater || wadingRiver) {
+    const onBridge = currBridgeY > -100 || nextBridgeY > -100;
+    if (uphillSlope <= 1.0 || isUnderwater || wadingRiver || onBridge) {
       playerRig.position.x = nextX;
       playerRig.position.z = nextZ;
     }
@@ -1363,6 +1397,7 @@ function updatePlayer(dt) {
   let walkY = Math.max(getTerrainHeight(playerRig.position.x, playerRig.position.z), getBridgeDeckY(playerRig.position.x, playerRig.position.z));
 
   walkY = applyCottagePhysics(playerRig, getTerrainHeight, PLAYER_RADIUS, vrSeatedOffset, walkY);
+  walkY = applyHousesPhysics(playerRig, PLAYER_RADIUS, vrSeatedOffset, walkY);
 
   const groundY = walkY + vrSeatedOffset;
 
@@ -1509,6 +1544,7 @@ renderer.setAnimationLoop((now) => {
   updateVolcanoPlume(dt, elapsedSec, currentDayFactor);
   updateUnderwater(dt, elapsedSec);
   updateCottageDoor(dt, playerRig);
+  updateHouseDoors(dt, playerRig);
   updateCottageChest(dt, playerRig);
   updatePlayer(dt);
 

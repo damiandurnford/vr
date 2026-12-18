@@ -7,7 +7,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <title>Vista VR — v0.38</title>
+  <title>Vista VR — v0.42</title>
   <style>
     * {
       box-sizing: border-box;
@@ -203,14 +203,14 @@
 
 <body>
   <div id="center-overlay">
-    <div id="title-pill">VISTA <span style="opacity:0.65">v0.38</span> • <span id="time-label">Day</span></div>
+    <div id="title-pill">VISTA <span style="opacity:0.65">v0.42</span> • <span id="time-label">Day</span></div>
     <div id="asset-status"></div>
     <div class="overlay-btns">
       <button id="vr-btn">Checking WebXR...</button>
       <button id="seated-btn">Standing (C)</button>
       <button id="refresh-btn" title="Force reload latest files">Refresh</button>
     </div>
-    <div id="controls-hint">Desktop: Click to look • WASD move • Q/E 15° turn • Space jump/swim • C seated</div>
+    <div id="controls-hint">Desktop: Click to look • WASD move • Shift sprint • Q/E 15° turn • Space jump/swim • C seated</div>
   </div>
 
   <div id="hud-2d">
@@ -221,7 +221,7 @@
   </div>
 
   <script>
-    const VISTA_VERSION = '0.38';
+    const VISTA_VERSION = '0.42';
     document.getElementById('refresh-btn').addEventListener('click', async () => {
       const btn = document.getElementById('refresh-btn');
       btn.textContent = 'Refreshing...';
@@ -230,7 +230,8 @@
         './index.html',
         `./javascript/core.js?v=${VISTA_VERSION}`,
         `./javascript/terrain.js?v=${VISTA_VERSION}`,
-        `./javascript/cottage.js?v=${VISTA_VERSION}`
+        `./javascript/cottage.js?v=${VISTA_VERSION}`,
+        `./javascript/houses.js?v=${VISTA_VERSION}`
       ];
       try {
         if ('caches' in window) {
@@ -246,7 +247,7 @@
       }
     });
   </script>
-  <script type="module" src="./javascript/core.js?v=0.38"></script>
+  <script type="module" src="./javascript/core.js?v=0.42"></script>
 </body>
 
 </html>

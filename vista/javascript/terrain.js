@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildDecorativeHouses } from './houses.js?v=0.42';
 
 export const WORLD_RADIUS = 500;          // 500m Island Radius
 export const SEA_LEVEL = 0;               // Ocean level (zero tide)
@@ -57,7 +58,8 @@ export const RIVERS = [
     name: 'east_harbour_river',
     width: 11.5,
     points: [
-      { x: 96,  z: -86, y: 9.2 },   // Starts inside lake
+      { x: 76,  z: -88, y: 9.2 },   // Starts deep inside lake so zero seam gap
+      { x: 102, z: -86, y: 9.2 },
       { x: 132, z: -78, y: 8.6 },
       { x: 158, z: -48, y: 7.8 },
       { x: 150, z: -10, y: 6.9 },
@@ -65,7 +67,7 @@ export const RIVERS = [
       { x: 202, z: 18,  y: 2.8 },   // East cascade plunge
       { x: 238, z: 6,   y: 1.6 },
       { x: 274, z: 12,  y: 0.7 },
-      { x: 312, z: 10,  y: 0.1 },
+      { x: 312, z: 12,  y: 0.1 },
       { x: 375, z: 12,  y: 0.0 }    // Well into east harbour ocean
     ]
   },
@@ -73,7 +75,8 @@ export const RIVERS = [
     name: 'west_waterfall_river',
     width: 10.5,
     points: [
-      { x: 38,   z: -68, y: 9.2 },  // Starts inside lake
+      { x: 58,   z: -80, y: 9.2 },  // Starts deep inside lake so zero seam gap
+      { x: 36,   z: -66, y: 9.2 },
       { x: 16,   z: -48, y: 8.8 },
       { x: -24,  z: -36, y: 8.4 },
       { x: -66,  z: -24, y: 8.0 },
@@ -145,10 +148,10 @@ export const HOUSES = [
 
 // Wooden bridges spanning the bendy rivers wherever paths cross them
 export const BRIDGES = [
-  { x: -24,  z: -36, width: 5.6, length: 26, rotY: 1.856, baseY: 9.8 }, // Hub <-> North Walled Town & Lake
-  { x: 150,  z: -10, width: 5.6, length: 26, rotY: 0.330, baseY: 8.4 }, // Hub <-> East Harbour Village
-  { x: -126, z: 42,  width: 5.2, length: 26, rotY: 2.189, baseY: 8.6 }, // Hub <-> West Tree Village / Waterfall
-  { x: 238,  z: 6,   width: 5.4, length: 26, rotY: 1.654, baseY: 3.2 }  // Harbour village north <-> south bridge
+  { x: -24,  z: -36, width: 5.6, length: 30, rotY: 1.856, baseY: 9.8 }, // Hub <-> North Walled Town & Lake
+  { x: 150,  z: -10, width: 5.6, length: 30, rotY: 0.330, baseY: 8.4 }, // Hub <-> East Harbour Village
+  { x: -126, z: 42,  width: 5.2, length: 30, rotY: 2.189, baseY: 8.6 }, // Hub <-> West Tree Village / Waterfall
+  { x: 238,  z: 6,   width: 5.4, length: 30, rotY: 1.654, baseY: 3.2 }  // Harbour village north <-> south bridge
 ];
 
 // Dirt path network linking the hero cottage hub across all bridges to towns & houses
@@ -237,17 +240,20 @@ export function getBridgeDeckY(x, z) {
   for (let i = 0; i < BRIDGES.length; i++) {
     const b = BRIDGES[i];
     const dx = x - b.x, dz = z - b.z;
-    const c = Math.cos(-b.rotY), s = Math.sin(-b.rotY);
+    const c = Math.cos(b.rotY), s = Math.sin(b.rotY);
     const lx = dx * c - dz * s;
     const lz = dx * s + dz * c;
-    if (Math.abs(lx) <= b.length * 0.52 && Math.abs(lz) <= b.width * 0.52) {
-      const t = Math.abs(lx) / (b.length * 0.5);
+    if (Math.abs(lx) <= b.length * 0.52 && Math.abs(lz) <= b.width * 0.54) {
+      const t = Math.min(1, Math.abs(lx) / (b.length * 0.5));
       return b.baseY + (1 - t * t) * 1.1;
     }
   }
-  // East Harbour main north jetty & south jetty
-  if (x >= 292 && x <= 346 && Math.abs(z + 18) <= 3.6) return 1.55;
-  if (x >= 286 && x <= 338 && Math.abs(z - 40) <= 3.2) return 1.55;
+  // E-shaped East Harbour: middle timber pier + north & south stone breakwater arms
+  if (x >= 272 && x <= 334 && Math.abs(z - 12) <= 3.8) return 1.55;
+  if (x >= 280 && x <= 340 && Math.abs(z + 26) <= 3.2) return 2.25;
+  if (x >= 280 && x <= 340 && Math.abs(z - 50) <= 3.2) return 2.25;
+  if (x >= 335 && x <= 342 && z >= -26 && z <= -8) return 2.25;
+  if (x >= 335 && x <= 342 && z >= 32 && z <= 50) return 2.25;
   return -Infinity;
 }
 
@@ -304,10 +310,17 @@ export function getCountrysideHeight(x, z) {
     }
   }
 
-  // Gentle slope down toward the East Harbour shoreline
-  if (x > 215 && Math.abs(z) < 95) {
-    const ht = THREE.MathUtils.smoothstep(x, 215, 295);
+  // Gentle slope down toward the East Harbour shoreline + deep carved E-harbour basin
+  if (x > 215 && Math.abs(z - 12) < 98) {
+    const ht = THREE.MathUtils.smoothstep(x, 215, 290);
     h = THREE.MathUtils.lerp(h, 2.8, ht * 0.78);
+  }
+  const harbDx = x - 318;
+  const harbDz = z - 12;
+  const harbDist = Math.hypot(harbDx * 0.95, harbDz * 1.05);
+  if (harbDist < 48 && x > 276) {
+    const hbT = 1 - THREE.MathUtils.smoothstep(harbDist, 26, 48);
+    h = Math.min(h, THREE.MathUtils.lerp(h, SEA_LEVEL - 2.8, hbT));
   }
 
   // Wide flat ground pads around ALL 26 houses (ample flat yard space around each house!)
@@ -322,22 +335,52 @@ export function getCountrysideHeight(x, z) {
     }
   }
 
-  // Riverbeds + GUARANTEED higher banks on BOTH sides with deep floor so terrain triangles never poke through
+  // Riverbeds carved strictly BELOW water all the way from INSIDE the lake to the ocean (zero gaps!)
   const rInfo = sampleRiver(x, z);
-  const chanHalf = rInfo.width * 0.62;
-  const bankOuter = rInfo.width * 2.45;
-  if (rInfo.dist < bankOuter && ld > CENTRAL_LAKE.r * 0.65 && vDist > VOLCANO.craterR * 1.4) {
-    if (rInfo.dist < chanHalf * 1.25) {
-      // Wide, deep channel bed strictly below water surface so coarse triangles can't bridge across
-      const ct = 1 - THREE.MathUtils.smoothstep(rInfo.dist, chanHalf * 0.55, chanHalf * 1.25);
-      h = THREE.MathUtils.lerp(h, rInfo.waterY - 2.15, ct * 0.99);
-    } else {
-      // Ensure BOTH banks are strictly higher than the river water level!
-      const bt = 1 - THREE.MathUtils.smoothstep(rInfo.dist, chanHalf * 1.25, bankOuter);
+  const chanHalf = rInfo.width * 0.68;
+  const bankOuter = rInfo.width * 2.55;
+  if (rInfo.dist < bankOuter && vDist > VOLCANO.craterR * 1.4) {
+    if (rInfo.dist < chanHalf * 1.35) {
+      // Strictly clamp bed below water surface so neither lake rim nor hills can ever poke across rivers
+      const ct = 1 - THREE.MathUtils.smoothstep(rInfo.dist, chanHalf * 0.65, chanHalf * 1.35);
+      const targetBed = THREE.MathUtils.lerp(h, rInfo.waterY - 2.35, Math.max(ct, rInfo.dist < chanHalf ? 0.99 : 0));
+      h = Math.min(h, targetBed);
+    } else if (ld > CENTRAL_LAKE.r * 0.92 && harbDist > 42) {
+      // Ensure BOTH banks are strictly higher than the river water level (outside lake & harbour openings)
+      const bt = 1 - THREE.MathUtils.smoothstep(rInfo.dist, chanHalf * 1.35, bankOuter);
       const minBankY = rInfo.waterY + 1.15;
       if (h < minBankY) {
         h = THREE.MathUtils.lerp(h, minBankY, bt * 0.95);
       }
+    }
+  }
+
+  // Smoothly ramp the ground at both ends of all 4 bridges so paths meet decks flush (< 45° slope)
+  if (rInfo.dist > rInfo.width * 0.68) {
+    for (let i = 0; i < BRIDGES.length; i++) {
+      const b = BRIDGES[i];
+      const halfSpan = b.length * 0.48;
+      const ex = Math.cos(b.rotY) * halfSpan;
+      const ez = -Math.sin(b.rotY) * halfSpan;
+      for (const sgn of [-1, 1]) {
+        const dEnd = Math.hypot(x - (b.x + ex * sgn), z - (b.z + ez * sgn));
+        if (dEnd < 16.0) {
+          const rt = 1 - THREE.MathUtils.smoothstep(dEnd, 3.0, 16.0);
+          h = THREE.MathUtils.lerp(h, b.baseY - 0.05, rt * 0.94);
+        }
+      }
+    }
+  }
+
+  // Keep terrain strictly below every bridge deck so green bank mounds never poke through planks
+  for (let i = 0; i < BRIDGES.length; i++) {
+    const b = BRIDGES[i];
+    const dx = x - b.x, dz = z - b.z;
+    const c = Math.cos(b.rotY), s = Math.sin(b.rotY);
+    const lx = dx * c - dz * s;
+    const lz = dx * s + dz * c;
+    if (Math.abs(lx) <= b.length * 0.50 && Math.abs(lz) <= b.width * 0.65) {
+      h = Math.min(h, b.baseY - 0.85);
     }
   }
 
@@ -645,7 +688,7 @@ function buildBridgesAndHarbour() {
     const g = new THREE.Group();
     g.position.set(b.x, b.baseY, b.z);
     g.rotation.y = b.rotY;
-    const planks = 14, plankLen = b.length / planks;
+    const planks = 16, plankLen = b.length / planks;
     for (let p = 0; p < planks; p++) {
       const lx = -b.length * 0.5 + (p + 0.5) * plankLen;
       const t = Math.abs(lx) / (b.length * 0.5);
@@ -676,30 +719,69 @@ function buildBridgesAndHarbour() {
     scene.add(g);
   }
 
-  // East Harbour stone seawall / quay
-  const quay = new THREE.Mesh(new THREE.BoxGeometry(6.5, 3.2, 86), stoneMat);
-  quay.position.set(290, 0.8, 12);
-  scene.add(quay);
+  // E-shaped East Harbour (matching reference sketch): open sheltered basin with NO dam across the river!
+  const harbourLanternMat = new THREE.MeshBasicMaterial({ color: 0xffd27a });
 
-  // Two walkable timber jetties extending into the East Harbour
-  const jetty1 = new THREE.Mesh(new THREE.BoxGeometry(54, 0.55, 7.0), deckMat);
-  jetty1.position.set(319, 1.3, -18);
-  scene.add(jetty1);
-  const jetty2 = new THREE.Mesh(new THREE.BoxGeometry(52, 0.55, 6.2), deckMat);
-  jetty2.position.set(312, 1.3, 40);
-  scene.add(jetty2);
+  // North stone breakwater arm (top bar of the E) + hook south
+  const northArm = new THREE.Mesh(new THREE.BoxGeometry(62, 3.8, 6.2), stoneMat);
+  northArm.position.set(310, 0.4, -26);
+  scene.add(northArm);
+  const northHook = new THREE.Mesh(new THREE.BoxGeometry(6.6, 4.0, 22), stoneMat);
+  northHook.position.set(338.5, 0.5, -16);
+  scene.add(northHook);
 
-  // Wooden mooring bollards along jetties
-  for (const [bx, bz] of [[304,-21],[324,-21],[342,-21],[304,-15],[324,-15],[342,-15],[300,37],[322,37],[334,37]]) {
+  // South stone breakwater arm (bottom bar of the E) + hook north
+  const southArm = new THREE.Mesh(new THREE.BoxGeometry(62, 3.8, 6.2), stoneMat);
+  southArm.position.set(310, 0.4, 50);
+  scene.add(southArm);
+  const southHook = new THREE.Mesh(new THREE.BoxGeometry(6.6, 4.0, 22), stoneMat);
+  southHook.position.set(338.5, 0.5, 40);
+  scene.add(southHook);
+
+  // Stone lantern beacons at the two harbour mouth pierheads
+  for (const lz of [-7.5, 31.5]) {
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.4, 4.6, 8), stoneMat);
+    base.position.set(338.5, 1.3, lz);
+    scene.add(base);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 3.4, 6), postMat);
+    pole.position.set(338.5, 5.2, lz);
+    scene.add(pole);
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.52, 8, 8), harbourLanternMat);
+    glow.position.set(338.5, 7.1, lz);
+    scene.add(glow);
+  }
+
+  // Wide central walkable wooden pier (middle bar of the E)
+  const centerPier = new THREE.Mesh(new THREE.BoxGeometry(60, 0.65, 7.2), deckMat);
+  centerPier.position.set(304, 1.25, 12);
+  scene.add(centerPier);
+
+  // Small angled timber finger jetties tucked inside the upper & lower bays of the E
+  const fingers = [
+    { x: 300, z: -16, len: 14, rot: 0.42 },
+    { x: 318, z: -18, len: 12, rot: 0.08 },
+    { x: 302, z: 40,  len: 14, rot: -0.38 },
+    { x: 320, z: 41,  len: 12, rot: -0.08 }
+  ];
+  for (let i = 0; i < fingers.length; i++) {
+    const f = fingers[i];
+    const fj = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.48, f.len), deckMat);
+    fj.position.set(f.x, 1.05, f.z);
+    fj.rotation.y = f.rot;
+    scene.add(fj);
+  }
+
+  // Wooden mooring bollards along the central E-pier
+  for (const [bx, bz] of [[284, 8.8],[298, 8.8],[312, 8.8],[328, 8.8],[284, 15.2],[298, 15.2],[312, 15.2],[328, 15.2]]) {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, 2.2, 8), postMat);
     post.position.set(bx, 1.1, bz);
     scene.add(post);
   }
 
-  // Two bobbing wooden sailboats moored in the East Harbour
+  // Two bobbing wooden sailboats moored clearly in deep open harbour water inside/outside the E mouth
   const hullMat = new THREE.MeshStandardMaterial({ color: 0x5c361e, roughness: 0.85 });
   const sailMat = new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 0.8, side: THREE.DoubleSide });
-  for (const [bx, bz, rot] of [[332, -32, 0.25], [326, 26, -0.35]]) {
+  for (const [bx, bz, rot] of [[322, -6, 0.25], [326, 28, -0.32]]) {
     const boat = new THREE.Group();
     const hull = new THREE.Mesh(new THREE.BoxGeometry(8.5, 1.5, 3.6), hullMat);
     hull.position.y = 0.4; boat.add(hull);
@@ -1020,57 +1102,189 @@ let seed = 42197;
 export function rand() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
 
 function buildTownAndVillages() {
-  const wallMats = {
-    town: new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 0.90 }),
-    harbour: new THREE.MeshStandardMaterial({ color: 0xb78b5e, roughness: 0.92 }),
-    tree: new THREE.MeshStandardMaterial({ color: 0x8b6240, roughness: 0.93 }),
-    snow: new THREE.MeshStandardMaterial({ color: 0xc2b6a3, roughness: 0.90 }),
-    volcano: new THREE.MeshStandardMaterial({ color: 0x615752, roughness: 0.94 })
-  };
-  const roofMats = {
-    town: new THREE.MeshStandardMaterial({ color: 0x8c3b2b, roughness: 0.88, flatShading: true }),
-    harbour: new THREE.MeshStandardMaterial({ color: 0x355c7d, roughness: 0.88, flatShading: true }),
-    tree: new THREE.MeshStandardMaterial({ color: 0x355e3b, roughness: 0.92, flatShading: true }),
-    snow: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.86, flatShading: true }),
-    volcano: new THREE.MeshStandardMaterial({ color: 0x3b2f2c, roughness: 0.92, flatShading: true })
-  };
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x4b2f1c, roughness: 0.9 });
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6b6f75, roughness: 0.95 });
-  const winGlowMat = new THREE.MeshBasicMaterial({ color: 0xffc86b });
+  // 26 distinctive decorative walk-in houses (see houses.js) with 6-pane arched windows & animated doors
+  buildDecorativeHouses(scene, HOUSES);
 
-  for (let i = 0; i < HOUSES.length; i++) {
-    const c = HOUSES[i];
-    const g = new THREE.Group();
-    g.position.set(c.x, c.padY - 0.12, c.z);
-    g.rotation.y = c.rotY;
+  // North Walled Town — dead-level buried stone perimeter wall with crenellations, watchtowers & medieval gatehouse
+  const wallTopY = 20.5;
+  const wallBottomY = 4.0;
+  const wallH = wallTopY - wallBottomY; // 16.5m tall, buried deep so tops stay dead level across uneven terrain
+  const wallMidY = (wallTopY + wallBottomY) * 0.5;
 
-    const base = new THREE.Mesh(new THREE.BoxGeometry(c.w + 0.4, 0.5, c.d + 0.4), stoneMat);
-    base.position.y = 0.25; g.add(base);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h, c.d), wallMats[c.style] || wallMats.harbour);
-    body.position.y = 0.5 + c.h * 0.5; g.add(body);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(c.w, c.d) * 0.78, 2.35, 4), roofMats[c.style] || roofMats.town);
-    roof.position.y = 0.5 + c.h + 1.05; roof.rotation.y = Math.PI / 4;
-    roof.scale.set(c.w / Math.max(c.w, c.d) * 1.12, 1, c.d / Math.max(c.w, c.d) * 1.12); g.add(roof);
-    const door = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.95, 0.14), trimMat);
-    door.position.set(0, 0.5 + 0.98, c.d * 0.5 + 0.03); g.add(door);
-    const fw = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.12), winGlowMat);
-    fw.position.set(c.w * 0.28, 0.5 + 1.65, c.d * 0.5 + 0.04); g.add(fw);
-    g.userData = { id: c.id, name: c.name, region: c.region, quest: c.quest };
-    scene.add(g);
-    colliders.push({ x: c.x, z: c.z, radius: Math.max(c.w, c.d) * 0.55, type: 'house' });
+  const castleStoneMat = new THREE.MeshStandardMaterial({ color: 0x9c968b, roughness: 0.94, flatShading: true });
+  const castleTrimMat = new THREE.MeshStandardMaterial({ color: 0x7e786f, roughness: 0.95, flatShading: true });
+  const slateRoofMat = new THREE.MeshStandardMaterial({ color: 0x5c6066, roughness: 0.88, flatShading: true });
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x2a2d32, roughness: 0.55, metalness: 0.65 });
+  const woodGateMat = new THREE.MeshStandardMaterial({ color: 0x6b4426, roughness: 0.90, flatShading: true });
+  const slitMat = new THREE.MeshBasicMaterial({ color: 0x1a1c20 });
+  const bannerMat = new THREE.MeshStandardMaterial({ color: 0x8d8170, roughness: 0.85, side: THREE.DoubleSide });
+
+  const segs = 28;
+  const segArc = (2 * Math.PI * TOWN_WALL.r) / segs;
+  const gateAngle = Math.PI / 2; // South gate at (-14, -160) where the path from the hub meets the wall
+
+  function addCrenellations(parent, width, topY, depth, count) {
+    const merlonW = Math.min(1.35, width / (count * 1.9));
+    for (let m = 0; m < count; m++) {
+      const t = count === 1 ? 0 : (m / (count - 1)) - 0.5;
+      const mx = t * (width - merlonW * 1.15);
+      const merlon = new THREE.Mesh(new THREE.BoxGeometry(merlonW, 1.35, depth), castleStoneMat);
+      merlon.position.set(mx, topY + 0.67, 0);
+      parent.add(merlon);
+    }
   }
 
-  // North Walled Town stone perimeter wall
-  const segs = 22;
   for (let i = 0; i < segs; i++) {
     const a = (i / segs) * Math.PI * 2;
-    if (Math.abs(Math.sin(a - Math.PI / 2)) > 0.96 || Math.abs(Math.sin(a + Math.PI / 2)) > 0.96) continue;
-    const wx = TOWN_WALL.x + Math.cos(a) * TOWN_WALL.r, wz = TOWN_WALL.z + Math.sin(a) * TOWN_WALL.r;
-    const wy = getTerrainHeight(wx, wz);
-    const wall = new THREE.Mesh(new THREE.BoxGeometry((2 * Math.PI * TOWN_WALL.r) / segs + 0.8, 4.4, 2.2), stoneMat);
-    wall.position.set(wx, wy + 1.8, wz); wall.rotation.y = -a + Math.PI / 2; scene.add(wall);
-    colliders.push({ x: wx, z: wz, radius: 3.4, type: 'wall' });
+    const dGate = Math.abs(Math.atan2(Math.sin(a - gateAngle), Math.cos(a - gateAngle)));
+    if (dGate < 0.21) continue; // Leave wide clear opening for the elaborate South Gatehouse
+
+    const wx = TOWN_WALL.x + Math.cos(a) * TOWN_WALL.r;
+    const wz = TOWN_WALL.z + Math.sin(a) * TOWN_WALL.r;
+    const segGroup = new THREE.Group();
+    segGroup.position.set(wx, 0, wz);
+    segGroup.rotation.y = -a + Math.PI / 2;
+
+    const wallW = segArc + 0.9;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(wallW, wallH, 2.6), castleStoneMat);
+    body.position.y = wallMidY;
+    segGroup.add(body);
+
+    const cornice = new THREE.Mesh(new THREE.BoxGeometry(wallW + 0.15, 0.55, 3.1), castleTrimMat);
+    cornice.position.y = wallTopY - 0.28;
+    segGroup.add(cornice);
+
+    addCrenellations(segGroup, wallW - 0.6, wallTopY, 2.4, 4);
+    scene.add(segGroup);
+    colliders.push({ x: wx, z: wz, radius: 3.1, type: 'wall' });
   }
+
+  // Helper to build a low-poly octagonal stone tower buried deep with level crenellated crown
+  function buildOctagonalTower(tx, tz, radius, crownY, hasRoof, hasFlag) {
+    const tg = new THREE.Group();
+    tg.position.set(tx, 0, tz);
+
+    const tH = crownY - wallBottomY;
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 1.03, tH, 8), castleStoneMat);
+    shaft.position.y = wallBottomY + tH * 0.5;
+    tg.add(shaft);
+
+    // Flared stone plinth base
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.08, radius * 1.24, 12.0, 8), castleTrimMat);
+    base.position.y = wallBottomY + 6.0;
+    tg.add(base);
+
+    // Corbelled crown ledge + ring of merlons
+    const corbel = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.18, radius * 1.04, 1.3, 8), castleTrimMat);
+    corbel.position.y = crownY - 0.65;
+    tg.add(corbel);
+
+    const parapetRing = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.16, radius * 1.16, 1.2, 8), castleStoneMat);
+    parapetRing.position.y = crownY + 0.6;
+    tg.add(parapetRing);
+
+    for (let m = 0; m < 8; m++) {
+      const ma = (m / 8) * Math.PI * 2 + Math.PI / 8;
+      const merlon = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.42, 1.25, 0.72), castleStoneMat);
+      merlon.position.set(Math.cos(ma) * (radius * 1.02), crownY + 1.82, Math.sin(ma) * (radius * 1.02));
+      merlon.rotation.y = -ma + Math.PI / 2;
+      tg.add(merlon);
+    }
+
+    // Narrow dark arrow-slit windows facing outward
+    for (let w = 0; w < 4; w++) {
+      const wa = (w / 4) * Math.PI * 2;
+      const slit = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.2, 0.2), slitMat);
+      slit.position.set(Math.cos(wa) * (radius * 0.99), crownY - 3.6, Math.sin(wa) * (radius * 0.99));
+      slit.rotation.y = -wa + Math.PI / 2;
+      tg.add(slit);
+    }
+
+    if (hasRoof) {
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(radius * 1.02, 5.2, 8), slateRoofMat);
+      roof.position.y = crownY + 3.8;
+      tg.add(roof);
+      if (hasFlag) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.6, 6), ironMat);
+        pole.position.y = crownY + 7.9;
+        tg.add(pole);
+        const flag = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.85, 0.08), bannerMat);
+        flag.position.set(1.15, crownY + 9.0, 0);
+        tg.add(flag);
+      }
+    }
+
+    scene.add(tg);
+    colliders.push({ x: tx, z: tz, radius: radius * 1.06, type: 'wall' });
+  }
+
+  // Elaborate South Gatehouse spanning the incoming path at (-14, -160)
+  const gateX = TOWN_WALL.x;
+  const gateZ = TOWN_WALL.z + TOWN_WALL.r;
+  const gateGroup = new THREE.Group();
+  gateGroup.position.set(gateX, 0, gateZ);
+
+  // Twin octagonal flanking towers (clear central opening ~6.8m wide between tower faces)
+  const towerOffX = 7.4;
+  buildOctagonalTower(gateX - towerOffX, gateZ + 0.6, 4.0, 24.0, true, true);
+  buildOctagonalTower(gateX + towerOffX, gateZ + 0.6, 4.0, 24.0, true, true);
+
+  // Central stone bridge wall ABOVE the open walkable archway (clear headroom up to y=19.6)
+  const archSpanW = 8.4;
+  const archTopY = 19.6;
+  const gateWallTopY = 22.4;
+  const lintelH = gateWallTopY - archTopY + 1.0;
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(archSpanW, lintelH, 4.2), castleStoneMat);
+  lintel.position.set(0, archTopY + lintelH * 0.5, 0);
+  gateGroup.add(lintel);
+
+  // Level cornice & crenellations over the gatehouse center
+  const gateCornice = new THREE.Mesh(new THREE.BoxGeometry(archSpanW + 0.4, 0.6, 4.8), castleTrimMat);
+  gateCornice.position.set(0, gateWallTopY + 0.3, 0);
+  gateGroup.add(gateCornice);
+  addCrenellations(gateGroup, archSpanW - 0.4, gateWallTopY + 0.6, 4.4, 4);
+
+  // Archway stone frame piers + curved keystone arch ring
+  for (const side of [-1, 1]) {
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(1.4, archTopY - wallBottomY, 4.5), castleTrimMat);
+    pier.position.set(side * 3.8, (archTopY + wallBottomY) * 0.5, 0);
+    gateGroup.add(pier);
+  }
+  const archRingGeo = new THREE.TorusGeometry(3.2, 0.62, 6, 12, Math.PI);
+  const archRing = new THREE.Mesh(archRingGeo, castleTrimMat);
+  archRing.position.set(0, archTopY - 2.6, 2.0);
+  gateGroup.add(archRing);
+  const archRingBack = archRing.clone();
+  archRingBack.position.z = -2.0;
+  gateGroup.add(archRingBack);
+
+  // Raised iron portcullis grille tucked inside the top of the archway
+  const pcY = archTopY - 1.1;
+  for (let b = -2; b <= 2; b++) {
+    const vBar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.6, 6), ironMat);
+    vBar.position.set(b * 1.1, pcY, 0.6);
+    gateGroup.add(vBar);
+  }
+  for (let r = 0; r < 2; r++) {
+    const hBar = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.14, 0.14), ironMat);
+    hBar.position.set(0, pcY - 0.7 + r * 1.0, 0.6);
+    gateGroup.add(hBar);
+  }
+
+  // Open heavy wooden gate leaves swung inward so the path stays wide open
+  for (const side of [-1, 1]) {
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.8, 2.6), woodGateMat);
+    leaf.position.set(side * 2.95, 16.2, -1.0);
+    leaf.rotation.y = side * -0.18;
+    gateGroup.add(leaf);
+  }
+
+  scene.add(gateGroup);
+
+  // Perimeter watchtowers (East, West, and taller roofed North tower)
+  buildOctagonalTower(TOWN_WALL.x + TOWN_WALL.r, TOWN_WALL.z, 3.2, 22.0, false, false);
+  buildOctagonalTower(TOWN_WALL.x - TOWN_WALL.r, TOWN_WALL.z, 3.2, 22.0, false, false);
+  buildOctagonalTower(TOWN_WALL.x, TOWN_WALL.z - TOWN_WALL.r, 3.6, 23.5, true, true);
 }
 
 const rockMats = [
