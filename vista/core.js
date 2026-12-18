@@ -16,7 +16,7 @@ import {
   updateOcean,
   updateVolcanoPlume,
   updateUnderwater
-} from './terrain.js?v=0.27';
+} from './terrain.js?v=0.28';
 import {
   cottagePos,
   loadCottage,
@@ -25,7 +25,7 @@ import {
   updateCottageChest,
   setCottageInside,
   applyCottagePhysics
-} from './cottage.js?v=0.27';
+} from './cottage.js?v=0.28';
 
 // =========================================================================
 // WORLD CONFIGURATION
@@ -988,8 +988,80 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
-renderer.domElement.addEventListener('click', () => {
-  if (!renderer.xr.isPresenting && document.pointerLockElement !== renderer.domElement) {
+// Touch & pointer state for onscreen joystick, jump button, and canvas drag-look
+let joystickPointerId = null;
+let touchMoveX = 0;
+let touchMoveY = 0;
+
+let jumpPointerId = null;
+let touchJumpHeld = false;
+let touchJumpQueued = false;
+
+let lookPointerId = null;
+let lastLookX = 0;
+let lastLookY = 0;
+
+function updateJoystickFromPointer(e) {
+  const rect = joystickCanvas.getBoundingClientRect();
+  const cx = rect.left + rect.width * 0.5;
+  const cy = rect.top + rect.height * 0.5;
+  const maxR = Math.max(rect.width * 0.36, 1);
+  let dx = (e.clientX - cx) / maxR;
+  let dy = (e.clientY - cy) / maxR;
+  const mag = Math.hypot(dx, dy);
+  if (mag > 1) {
+    dx /= mag;
+    dy /= mag;
+  }
+  touchMoveX = mag > 0.08 ? dx : 0;
+  touchMoveY = mag > 0.08 ? dy : 0;
+}
+
+joystickCanvas.addEventListener('pointerdown', (e) => {
+  if (renderer.xr.isPresenting || joystickPointerId !== null) return;
+  e.preventDefault();
+  e.stopPropagation();
+  joystickPointerId = e.pointerId;
+  joystickCanvas.setPointerCapture?.(e.pointerId);
+  updateJoystickFromPointer(e);
+});
+joystickCanvas.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== joystickPointerId) return;
+  e.preventDefault();
+  updateJoystickFromPointer(e);
+});
+function releaseJoystick(e) {
+  if (e.pointerId !== joystickPointerId) return;
+  joystickPointerId = null;
+  touchMoveX = 0;
+  touchMoveY = 0;
+}
+joystickCanvas.addEventListener('pointerup', releaseJoystick);
+joystickCanvas.addEventListener('pointercancel', releaseJoystick);
+joystickCanvas.addEventListener('lostpointercapture', releaseJoystick);
+
+jumpCanvas.addEventListener('pointerdown', (e) => {
+  if (renderer.xr.isPresenting || jumpPointerId !== null) return;
+  e.preventDefault();
+  e.stopPropagation();
+  jumpPointerId = e.pointerId;
+  jumpCanvas.setPointerCapture?.(e.pointerId);
+  touchJumpHeld = true;
+  touchJumpQueued = true;
+});
+function releaseJump(e) {
+  if (e.pointerId !== jumpPointerId) return;
+  jumpPointerId = null;
+  touchJumpHeld = false;
+}
+jumpCanvas.addEventListener('pointerup', releaseJump);
+jumpCanvas.addEventListener('pointercancel', releaseJump);
+jumpCanvas.addEventListener('lostpointercapture', releaseJump);
+
+renderer.domElement.addEventListener('click', (e) => {
+  if (renderer.xr.isPresenting) return;
+  if (e.pointerType === 'touch') return;
+  if (document.pointerLockElement !== renderer.domElement) {
     renderer.domElement.requestPointerLock?.();
   }
 });
@@ -999,6 +1071,29 @@ window.addEventListener('mousemove', (e) => {
     desktopPitch = THREE.MathUtils.clamp(desktopPitch - e.movementY * 0.0022, -Math.PI * 0.45, Math.PI * 0.45);
   }
 });
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (renderer.xr.isPresenting || e.pointerType === 'mouse' || lookPointerId !== null) return;
+  lookPointerId = e.pointerId;
+  lastLookX = e.clientX;
+  lastLookY = e.clientY;
+  renderer.domElement.setPointerCapture?.(e.pointerId);
+});
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== lookPointerId) return;
+  const dx = e.clientX - lastLookX;
+  const dy = e.clientY - lastLookY;
+  lastLookX = e.clientX;
+  lastLookY = e.clientY;
+  desktopYaw -= dx * 0.0045;
+  desktopPitch = THREE.MathUtils.clamp(desktopPitch - dy * 0.0045, -Math.PI * 0.45, Math.PI * 0.45);
+});
+function releaseLook(e) {
+  if (e.pointerId !== lookPointerId) return;
+  lookPointerId = null;
+}
+renderer.domElement.addEventListener('pointerup', releaseLook);
+renderer.domElement.addEventListener('pointercancel', releaseLook);
+renderer.domElement.addEventListener('lostpointercapture', releaseLook);
 
 let snapTurnReady = true;
 let snapCooldown = 0;
@@ -1072,9 +1167,14 @@ function readInputs(dt) {
     if (keys['KeyS'] || keys['ArrowDown']) moveY += 1;
     if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
     if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
-    if (keys['Space']) {
-      jumpTriggered = true;
-      swimUpHeld = true;
+    if (touchMoveX !== 0 || touchMoveY !== 0) {
+      moveX = touchMoveX;
+      moveY = touchMoveY;
+    }
+    if (keys['Space'] || touchJumpHeld || touchJumpQueued) {
+      if (keys['Space'] || touchJumpQueued) jumpTriggered = true;
+      if (keys['Space'] || touchJumpHeld) swimUpHeld = true;
+      touchJumpQueued = false;
     }
   }
 
