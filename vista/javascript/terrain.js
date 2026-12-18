@@ -2,34 +2,34 @@ import * as THREE from 'three';
 
 export const WORLD_RADIUS = 500;          // 500m Island Radius
 export const SEA_LEVEL = 0;               // Ocean level (zero tide)
-export const CLIFF_HEIGHT_BASE = 14;      // Slightly flatter island plateau
+export const CLIFF_HEIGHT_BASE = 14.0;    // Hero cottage/campfire plateau height
 
 let scene = null;
 
 // =========================================================================
-// VARIED ISLAND SHAPE WITH FJORDS, ESTUARIES, COVES & STEEP COASTAL CLIFFS
+// VARIED ISLAND SHAPE WITH FJORDS, EAST HARBOUR, SW WATERFALL COVE & CLIFFS
 // =========================================================================
 export function getIslandRadius(theta) {
-  const base = 398
-    + 28 * Math.sin(2 * theta + 0.5)
-    + 24 * Math.cos(3 * theta - 0.7)
-    + 18 * Math.sin(4 * theta + 1.2)
-    + 14 * Math.cos(5 * theta - 0.4)
-    + 8 * Math.sin(7 * theta + 0.9);
+  const base = 402
+    + 26 * Math.sin(2 * theta + 0.5)
+    + 22 * Math.cos(3 * theta - 0.7)
+    + 16 * Math.sin(4 * theta + 1.2)
+    + 12 * Math.cos(5 * theta - 0.4)
+    + 7 * Math.sin(7 * theta + 0.9);
 
-  // Deep fjords & estuaries
-  const northFjord = 68 * Math.exp(-Math.pow(Math.atan2(Math.sin(theta + 1.52), Math.cos(theta + 1.52)), 2) / 0.045);
-  const eastEstuary = 58 * Math.exp(-Math.pow(Math.atan2(Math.sin(theta - 0.06), Math.cos(theta - 0.06)), 2) / 0.065);
-  const swWaterfallCove = 48 * Math.exp(-Math.pow(Math.atan2(Math.sin(theta - 2.52), Math.cos(theta - 2.52)), 2) / 0.055);
-  const nwFjord = 42 * Math.exp(-Math.pow(Math.atan2(Math.sin(theta + 2.35), Math.cos(theta + 2.35)), 2) / 0.04);
+  // Fjords, sheltered east harbour estuary & SW waterfall cove
+  const northFjord = 62 * Math.exp(-Math.pow(Math.atan2(Math.sin(theta + 1.52), Math.cos(theta + 1.52)), 2) / 0.045);
+  const eastHarbour = 76 * Math.exp(-Math.pow(Math.atan2(Math.sin(theta - 0.04), Math.cos(theta - 0.04)), 2) / 0.075);
+  const swWaterfallCove = 52 * Math.exp(-Math.pow(Math.atan2(Math.sin(theta - 2.58), Math.cos(theta - 2.58)), 2) / 0.055);
+  const nwFjord = 40 * Math.exp(-Math.pow(Math.atan2(Math.sin(theta + 2.35), Math.cos(theta + 2.35)), 2) / 0.04);
 
-  return THREE.MathUtils.clamp(base - northFjord - eastEstuary - swWaterfallCove - nwFjord, 275, WORLD_RADIUS - 36);
+  return THREE.MathUtils.clamp(base - northFjord - eastHarbour - swWaterfallCove - nwFjord, 272, WORLD_RADIUS - 36);
 }
 
 // Coastal sectors with sheer cliffs (> 45° slope, un-climbable back up from beach)
 function isSteepCliffSector(theta) {
   const a = Math.atan2(Math.sin(theta), Math.cos(theta));
-  return (a > 0.65 && a < 1.38) || (a > -2.18 && a < -1.68) || (a > 2.05 && a < 2.42);
+  return (a > 0.65 && a < 1.38) || (a > -2.18 && a < -1.68) || (a > 2.05 && a < 2.40);
 }
 
 export const cliffOutline = [];
@@ -43,127 +43,166 @@ for (let i = 0; i < 180; i++) {
 }
 
 // Key landmarks
-export const VOLCANO = { x: -185, z: -165, radius: 96, height: 78, craterR: 20 };
+export const VOLCANO = { x: -190, z: -170, radius: 96, height: 78, craterR: 20 };
 
-// 1 above-sea-level central lake (no tide)
-export const CENTRAL_LAKE = { x: 24, z: -22, r: 44, surfaceY: 11.5 };
+// 1 above-sea-level lake MOVED AWAY from the central cottage & LOWER than cottage (9.2m vs 14.0m)
+export const CENTRAL_LAKE = { x: 68, z: -88, r: 44, surfaceY: 9.2 };
 export const LAKES = [
-  { x: CENTRAL_LAKE.x, z: CENTRAL_LAKE.z, r: CENTRAL_LAKE.r, depth: 7.5, surfaceY: CENTRAL_LAKE.surfaceY }
+  { x: CENTRAL_LAKE.x, z: CENTRAL_LAKE.z, r: CENTRAL_LAKE.r, depth: 6.2, surfaceY: CENTRAL_LAKE.surfaceY }
 ];
 
-// Rivers descending gradually from the elevated central lake (11.5m) down to sea level (0m)
+// ONLY 2 bendy rivers flowing continuously from the lake into the ocean (zero breaks, descending elevations)
 export const RIVERS = [
   {
     name: 'east_harbour_river',
-    width: 11,
+    width: 11.5,
     points: [
-      { x: 64, z: -18, y: 11.4 },
-      { x: 118, z: -12, y: 9.2 },
-      { x: 175, z: 2, y: 6.4 },
-      { x: 235, z: 14, y: 3.4 },
-      { x: 292, z: 18, y: 0.9 },
-      { x: 358, z: 20, y: 0.0 }
+      { x: 96,  z: -86, y: 9.2 },   // Starts inside lake
+      { x: 132, z: -78, y: 8.6 },
+      { x: 158, z: -48, y: 7.8 },
+      { x: 150, z: -10, y: 6.9 },
+      { x: 182, z: 22,  y: 6.0 },   // East cascade top
+      { x: 202, z: 18,  y: 2.8 },   // East cascade plunge
+      { x: 238, z: 6,   y: 1.6 },
+      { x: 274, z: 12,  y: 0.7 },
+      { x: 312, z: 10,  y: 0.1 },
+      { x: 375, z: 12,  y: 0.0 }    // Well into east harbour ocean
     ]
   },
   {
-    name: 'north_fjord_river',
-    width: 10,
+    name: 'west_waterfall_river',
+    width: 10.5,
     points: [
-      { x: 18, z: -64, y: 11.4 },
-      { x: 26, z: -122, y: 9.0 },
-      { x: 14, z: -188, y: 6.0 },
-      { x: 24, z: -252, y: 2.8 },
-      { x: 18, z: -342, y: 0.0 }
-    ]
-  },
-  {
-    name: 'sw_waterfall_river',
-    width: 10,
-    points: [
-      { x: -16, z: -4, y: 11.4 },
-      { x: -64, z: 32, y: 10.6 },
-      { x: -124, z: 68, y: 9.6 },
-      { x: -176, z: 104, y: 9.0 },   // Waterfall crest
-      { x: -194, z: 116, y: 0.1 },   // Waterfall plunge pool
-      { x: -242, z: 146, y: 0.05 },
-      { x: -325, z: 196, y: 0.0 }
+      { x: 38,   z: -68, y: 9.2 },  // Starts inside lake
+      { x: 16,   z: -48, y: 8.8 },
+      { x: -24,  z: -36, y: 8.4 },
+      { x: -66,  z: -24, y: 8.0 },
+      { x: -86,  z: 18,  y: 7.6 },
+      { x: -126, z: 42,  y: 7.2 },
+      { x: -162, z: 72,  y: 6.8 },
+      { x: -192, z: 98,  y: 6.4 },  // Big SW waterfall crest
+      { x: -214, z: 116, y: 0.15 }, // Waterfall plunge pool
+      { x: -268, z: 148, y: 0.05 },
+      { x: -365, z: 198, y: 0.0 }   // Well into SW ocean cove
     ]
   }
 ];
 
-export const WATERFALL = { x: -184, z: 110, topY: 9.2, bottomY: 0.0, width: 10.5 };
-
-// Southern Hemisphere Snowy Mountain Range (z > 140)
-const SNOW_PEAKS = [
-  { x: -45, z: 238, r: 78, h: 42 },
-  { x: 42, z: 256, r: 86, h: 52 },
-  { x: 122, z: 224, r: 72, h: 38 },
-  { x: -122, z: 222, r: 66, h: 32 }
+export const WATERFALLS = [
+  { x: 192,  z: 20,  topY: 6.0, bottomY: 2.8, width: 11.5, dx: 1.0,  dz: -0.2 }, // East river cascade
+  { x: -203, z: 107, topY: 6.4, bottomY: 0.15, width: 11.0, dx: -0.8, dz: 0.6 }  // Main SW waterfall
 ];
 
-// 26 named quest-ready houses across the island
-export const HOUSES = [
-  // Walled Town (North) — 6 houses
-  { id: 't1', name: 'Northgate Keep', region: 'walled_town', quest: 'q_town_watch', x: -18, z: -215, rotY: 0.15, w: 6.0, d: 5.0, h: 3.4, style: 'town' },
-  { id: 't2', name: 'Baker House', region: 'walled_town', quest: 'q_warm_bread', x: 8, z: -218, rotY: -0.2, w: 5.0, d: 4.5, h: 3.1, style: 'town' },
-  { id: 't3', name: 'Town Apothecary', region: 'walled_town', quest: 'q_herbs', x: -32, z: -192, rotY: 1.4, w: 4.8, d: 4.2, h: 3.0, style: 'town' },
-  { id: 't4', name: 'Town Smithy', region: 'walled_town', quest: 'q_iron', x: 16, z: -194, rotY: -1.5, w: 5.4, d: 4.4, h: 3.0, style: 'town' },
-  { id: 't5', name: 'Guild Hall', region: 'walled_town', quest: 'q_charter', x: -6, z: -178, rotY: 0.0, w: 6.6, d: 4.8, h: 3.6, style: 'town' },
-  { id: 't6', name: 'Watchman Cottage', region: 'walled_town', quest: 'q_lanterns', x: -24, z: -232, rotY: 0.4, w: 4.5, d: 4.0, h: 2.9, style: 'town' },
-
-  // Harbour Village (East) — 5 houses
-  { id: 'h1', name: 'Harbourmaster House', region: 'harbour_village', quest: 'q_manifest', x: 256, z: -12, rotY: 1.6, w: 5.6, d: 4.4, h: 3.2, style: 'harbour' },
-  { id: 'h2', name: 'Netmaker Hut', region: 'harbour_village', quest: 'q_nets', x: 274, z: 38, rotY: -1.3, w: 4.8, d: 4.2, h: 2.9, style: 'harbour' },
-  { id: 'h3', name: 'Shipwright Shed', region: 'harbour_village', quest: 'q_timber', x: 242, z: 32, rotY: 2.1, w: 5.8, d: 4.6, h: 3.1, style: 'harbour' },
-  { id: 'h4', name: 'Salt & Lantern Inn', region: 'harbour_village', quest: 'q_rumors', x: 254, z: -42, rotY: 1.2, w: 6.2, d: 4.8, h: 3.4, style: 'harbour' },
-  { id: 'h5', name: 'Ferryman Cabin', region: 'harbour_village', quest: 'q_ferry', x: 282, z: -18, rotY: 1.5, w: 4.6, d: 4.0, h: 2.8, style: 'harbour' },
-
-  // Tree Village (West) — 5 houses
-  { id: 'w1', name: 'Boughwatch Lodge', region: 'tree_village', quest: 'q_canopy', x: -205, z: -18, rotY: 0.8, w: 5.2, d: 4.4, h: 3.2, style: 'tree' },
-  { id: 'w2', name: 'Acorn Store', region: 'tree_village', quest: 'q_seeds', x: -228, z: 12, rotY: -0.5, w: 4.6, d: 4.2, h: 3.0, style: 'tree' },
-  { id: 'w3', name: 'Mossroof Hut', region: 'tree_village', quest: 'q_moss', x: -188, z: 18, rotY: 2.4, w: 4.8, d: 4.2, h: 3.0, style: 'tree' },
-  { id: 'w4', name: 'Fletcher Home', region: 'tree_village', quest: 'q_arrows', x: -214, z: -46, rotY: 1.1, w: 5.0, d: 4.2, h: 3.1, style: 'tree' },
-  { id: 'w5', name: 'Woodcarver Den', region: 'tree_village', quest: 'q_totem', x: -236, z: -22, rotY: 0.2, w: 4.6, d: 4.0, h: 2.9, style: 'tree' },
-
-  // Snowy Village (South) — 5 houses
-  { id: 's1', name: 'Hearthstone Chalet', region: 'snowy_village', quest: 'q_firewood', x: -12, z: 176, rotY: 3.1, w: 5.4, d: 4.6, h: 3.2, style: 'snow' },
-  { id: 's2', name: 'Woolweaver Cabin', region: 'snowy_village', quest: 'q_cloak', x: 18, z: 182, rotY: -2.8, w: 4.8, d: 4.2, h: 3.0, style: 'snow' },
-  { id: 's3', name: 'Icefisher Shed', region: 'snowy_village', quest: 'q_catch', x: -34, z: 192, rotY: 2.7, w: 4.6, d: 4.0, h: 2.9, style: 'snow' },
-  { id: 's4', name: 'Sledmaker Hut', region: 'snowy_village', quest: 'q_sled', x: 38, z: 196, rotY: -2.5, w: 5.0, d: 4.4, h: 3.0, style: 'snow' },
-  { id: 's5', name: 'Glacier Shrine House', region: 'snowy_village', quest: 'q_relic', x: 2, z: 204, rotY: 3.14, w: 5.8, d: 4.8, h: 3.4, style: 'snow' },
-
-  // 5 Special Named Quest Houses around the map
-  { id: 'q1', name: 'Waterfall Watch', region: 'waterfall', quest: 'q_waterfall_pearl', x: -212, z: 138, rotY: 0.9, w: 4.8, d: 4.2, h: 3.0, style: 'harbour' },
-  { id: 'q2', name: 'Lakeside Landing', region: 'central_lake', quest: 'q_lake_boat', x: 74, z: -48, rotY: -0.9, w: 5.0, d: 4.4, h: 3.1, style: 'town' },
-  { id: 'q3', name: "Ember's Rest", region: 'volcano', quest: 'q_obsidian', x: -112, z: -112, rotY: 0.75, w: 5.0, d: 4.4, h: 3.1, style: 'volcano' },
-  { id: 'q4', name: 'Frostpeak Lodge', region: 'snow_mountains', quest: 'q_summit_bell', x: 46, z: 242, rotY: 3.0, w: 5.6, d: 4.6, h: 3.3, style: 'snow' },
-  { id: 'q5', name: 'Cliffside Hermitage', region: 'north_fjord', quest: 'q_stargazer', x: -78, z: -268, rotY: 0.4, w: 4.6, d: 4.0, h: 3.0, style: 'town' }
+// Southern Hemisphere Snowy Mountain Range (z > 140)
+export const SNOW_PEAKS = [
+  { x: -48, z: 242, r: 78, h: 42 },
+  { x: 42,  z: 258, r: 86, h: 52 },
+  { x: 124, z: 226, r: 72, h: 38 },
+  { x: -122, z: 224, r: 66, h: 32 }
 ];
 
 // Town wall around the North Walled Town
-export const TOWN_WALL = { x: -8, z: -206, r: 46 };
+export const TOWN_WALL = { x: -14, z: -212, r: 52 };
 
-// Distance to river segment & interpolated water elevation (descending from 11.5m to 0m)
+// 26 named quest-ready houses across the island (each given a wide flat building pad!)
+export const HOUSES = [
+  // Walled Town (North) — 6 houses
+  { id: 't1', name: 'Northgate Keep',     region: 'walled_town', quest: 'q_town_watch',  x: -24, z: -222, rotY: 0.15, w: 6.0, d: 5.0, h: 3.4, style: 'town', padY: 14.0 },
+  { id: 't2', name: 'Baker House',        region: 'walled_town', quest: 'q_warm_bread',  x: 4,   z: -224, rotY: -0.2, w: 5.0, d: 4.5, h: 3.1, style: 'town', padY: 14.0 },
+  { id: 't3', name: 'Town Apothecary',    region: 'walled_town', quest: 'q_herbs',       x: -36, z: -196, rotY: 1.4,  w: 4.8, d: 4.2, h: 3.0, style: 'town', padY: 14.0 },
+  { id: 't4', name: 'Town Smithy',        region: 'walled_town', quest: 'q_iron',        x: 10,  z: -196, rotY: -1.5, w: 5.4, d: 4.4, h: 3.0, style: 'town', padY: 14.0 },
+  { id: 't5', name: 'Guild Hall',         region: 'walled_town', quest: 'q_charter',     x: -14, z: -180, rotY: 0.0,  w: 6.6, d: 4.8, h: 3.6, style: 'town', padY: 14.0 },
+  { id: 't6', name: 'Watchman Cottage',   region: 'walled_town', quest: 'q_lanterns',    x: -28, z: -242, rotY: 0.4,  w: 4.5, d: 4.0, h: 2.9, style: 'town', padY: 14.0 },
+
+  // Harbour Village (East) — 5 houses beside the harbour basin
+  { id: 'h1', name: 'Harbourmaster House', region: 'harbour_village', quest: 'q_manifest', x: 266, z: -28, rotY: 1.55, w: 5.6, d: 4.4, h: 3.2, style: 'harbour', padY: 5.2 },
+  { id: 'h2', name: 'Netmaker Hut',        region: 'harbour_village', quest: 'q_nets',     x: 278, z: 48,  rotY: -1.3, w: 4.8, d: 4.2, h: 2.9, style: 'harbour', padY: 4.8 },
+  { id: 'h3', name: 'Shipwright Shed',     region: 'harbour_village', quest: 'q_timber',   x: 244, z: 46,  rotY: 2.0,  w: 5.8, d: 4.6, h: 3.1, style: 'harbour', padY: 5.5 },
+  { id: 'h4', name: 'Salt & Lantern Inn',  region: 'harbour_village', quest: 'q_rumors',   x: 246, z: -54, rotY: 1.2,  w: 6.2, d: 4.8, h: 3.4, style: 'harbour', padY: 6.4 },
+  { id: 'h5', name: 'Ferryman Cabin',      region: 'harbour_village', quest: 'q_ferry',    x: 288, z: -18, rotY: 1.5,  w: 4.6, d: 4.0, h: 2.8, style: 'harbour', padY: 4.0 },
+
+  // Tree Village (West) — 5 houses nestled among dense oaks
+  { id: 'w1', name: 'Boughwatch Lodge', region: 'tree_village', quest: 'q_canopy', x: -214, z: -24, rotY: 0.8,  w: 5.2, d: 4.4, h: 3.2, style: 'tree', padY: 14.5 },
+  { id: 'w2', name: 'Acorn Store',      region: 'tree_village', quest: 'q_seeds',  x: -236, z: 10,  rotY: -0.5, w: 4.6, d: 4.2, h: 3.0, style: 'tree', padY: 14.2 },
+  { id: 'w3', name: 'Mossroof Hut',     region: 'tree_village', quest: 'q_moss',   x: -196, z: 16,  rotY: 2.4,  w: 4.8, d: 4.2, h: 3.0, style: 'tree', padY: 14.0 },
+  { id: 'w4', name: 'Fletcher Home',    region: 'tree_village', quest: 'q_arrows', x: -222, z: -54, rotY: 1.1,  w: 5.0, d: 4.2, h: 3.1, style: 'tree', padY: 14.8 },
+  { id: 'w5', name: 'Woodcarver Den',   region: 'tree_village', quest: 'q_totem',  x: -248, z: -28, rotY: 0.2,  w: 4.6, d: 4.0, h: 2.9, style: 'tree', padY: 14.5 },
+
+  // Snowy Village (South) — 5 houses with flat snowy terraces
+  { id: 's1', name: 'Hearthstone Chalet',  region: 'snowy_village', quest: 'q_firewood', x: -16, z: 164, rotY: 3.1,  w: 5.4, d: 4.6, h: 3.2, style: 'snow', padY: 18.0 },
+  { id: 's2', name: 'Woolweaver Cabin',    region: 'snowy_village', quest: 'q_cloak',    x: 22,  z: 168, rotY: -2.8, w: 4.8, d: 4.2, h: 3.0, style: 'snow', padY: 18.5 },
+  { id: 's3', name: 'Icefisher Shed',      region: 'snowy_village', quest: 'q_catch',    x: -44, z: 182, rotY: 2.7,  w: 4.6, d: 4.0, h: 2.9, style: 'snow', padY: 20.0 },
+  { id: 's4', name: 'Sledmaker Hut',       region: 'snowy_village', quest: 'q_sled',     x: 48,  z: 184, rotY: -2.5, w: 5.0, d: 4.4, h: 3.0, style: 'snow', padY: 20.5 },
+  { id: 's5', name: 'Glacier Shrine House',region: 'snowy_village', quest: 'q_relic',    x: 4,   z: 194, rotY: 3.14, w: 5.8, d: 4.8, h: 3.4, style: 'snow', padY: 22.0 },
+
+  // 5 Special Named Quest Houses
+  { id: 'q1', name: 'Waterfall Watch',    region: 'waterfall',      quest: 'q_waterfall_pearl', x: -232, z: 146, rotY: 0.9,  w: 4.8, d: 4.2, h: 3.0, style: 'harbour', padY: 6.2 },
+  { id: 'q2', name: 'Lakeside Landing',   region: 'central_lake',   quest: 'q_lake_boat',       x: 112,  z: -136,rotY: -0.9, w: 5.0, d: 4.4, h: 3.1, style: 'town',    padY: 12.2 },
+  { id: 'q3', name: "Ember's Rest",       region: 'volcano',        quest: 'q_obsidian',        x: -102, z: -124,rotY: 0.75, w: 5.0, d: 4.4, h: 3.1, style: 'volcano', padY: 15.2 },
+  { id: 'q4', name: 'Frostpeak Lodge',    region: 'snow_mountains', quest: 'q_summit_bell',     x: 44,   z: 242, rotY: 3.0,  w: 5.6, d: 4.6, h: 3.3, style: 'snow',    padY: 42.0 },
+  { id: 'q5', name: 'Cliffside Hermitage',region: 'north_fjord',    quest: 'q_stargazer',       x: -88,  z: -268,rotY: 0.4,  w: 4.6, d: 4.0, h: 3.0, style: 'town',    padY: 14.0 }
+];
+
+// Wooden bridges spanning the bendy rivers wherever paths cross them
+export const BRIDGES = [
+  { x: -24,  z: -36, width: 5.6, length: 24, rotY: 1.32, baseY: 9.8 }, // Hub <-> North Walled Town & Lake
+  { x: 150,  z: -10, width: 5.6, length: 24, rotY: 0.12, baseY: 8.4 }, // Hub <-> East Harbour Village
+  { x: -126, z: 42,  width: 5.2, length: 22, rotY: 0.65, baseY: 8.6 }, // Hub <-> West Tree Village / Waterfall
+  { x: 238,  z: 6,   width: 5.4, length: 24, rotY: 1.28, baseY: 3.2 }  // Harbour village north <-> south bridge
+];
+
+// Dirt path network linking the hero cottage hub across all bridges to towns & houses
+export const PATHS = [
+  // Hub -> North bridge -> Walled Town
+  { width: 4.8, points: [{ x: 0, z: 8 }, { x: -12, z: -14 }, { x: -24, z: -36 }, { x: -28, z: -92 }, { x: -18, z: -158 }, { x: -14, z: -182 }] },
+  // Walled Town -> Ember's Rest & Cliffside Hermitage
+  { width: 4.2, points: [{ x: -36, z: -196 }, { x: -68, z: -152 }, { x: -102, z: -124 }] },
+  { width: 4.0, points: [{ x: -28, z: -242 }, { x: -62, z: -256 }, { x: -88, z: -268 }] },
+  // Hub -> East bridge -> Harbour Village
+  { width: 4.8, points: [{ x: 8, z: 4 }, { x: 58, z: 2 }, { x: 112, z: -6 }, { x: 150, z: -10 }, { x: 212, z: -16 }, { x: 256, z: -26 }, { x: 282, z: -16 }] },
+  // East Harbour N <-> S across harbour bridge
+  { width: 4.4, points: [{ x: 246, z: -54 }, { x: 264, z: -28 }, { x: 238, z: 6 }, { x: 244, z: 46 }, { x: 278, z: 48 }] },
+  // Hub -> West bridge -> Tree Village & Waterfall Watch
+  { width: 4.6, points: [{ x: -6, z: 10 }, { x: -62, z: 22 }, { x: -126, z: 42 }, { x: -178, z: 22 }, { x: -214, z: -24 }, { x: -236, z: 10 }] },
+  { width: 4.2, points: [{ x: -196, z: 16 }, { x: -218, z: 82 }, { x: -232, z: 146 }] },
+  // Hub -> South Snowy Village & Frostpeak Lodge
+  { width: 4.8, points: [{ x: 0, z: 12 }, { x: -6, z: 68 }, { x: -8, z: 124 }, { x: -16, z: 164 }, { x: 4, z: 194 }, { x: 44, z: 242 }] },
+  // Hub -> Lakeside Landing (north-east along lake rim)
+  { width: 4.2, points: [{ x: 112, z: -6 }, { x: 118, z: -68 }, { x: 112, z: -136 }] }
+];
+
+// =========================================================================
+// RIVER, PATH, BRIDGE & PIER SAMPLING HELPERS
+// =========================================================================
+function samplePolyline(px, pz, points) {
+  let bestDist = Infinity;
+  let bestT = 0;
+  let bestA = points[0];
+  let bestB = points[0];
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i], b = points[i + 1];
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const lenSq = dx * dx + dz * dz;
+    const t = lenSq > 1e-6 ? THREE.MathUtils.clamp(((px - a.x) * dx + (pz - a.z) * dz) / lenSq, 0, 1) : 0;
+    const d = Math.hypot(px - (a.x + t * dx), pz - (a.z + t * dz));
+    if (d < bestDist) {
+      bestDist = d; bestT = t; bestA = a; bestB = b;
+    }
+  }
+  return { dist: bestDist, t: bestT, a: bestA, b: bestB };
+}
+
 function sampleRiver(px, pz) {
   let bestDist = Infinity;
   let bestW = 10;
   let bestWaterY = SEA_LEVEL;
   for (let r = 0; r < RIVERS.length; r++) {
     const rv = RIVERS[r];
-    const pts = rv.points;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i];
-      const b = pts[i + 1];
-      const dx = b.x - a.x;
-      const dz = b.z - a.z;
-      const lenSq = dx * dx + dz * dz;
-      const t = lenSq > 1e-6 ? THREE.MathUtils.clamp(((px - a.x) * dx + (pz - a.z) * dz) / lenSq, 0, 1) : 0;
-      const d = Math.hypot(px - (a.x + t * dx), pz - (a.z + t * dz));
-      if (d < bestDist) {
-        bestDist = d;
-        bestW = rv.width;
-        bestWaterY = THREE.MathUtils.lerp(a.y, b.y, t);
-      }
+    const s = samplePolyline(px, pz, rv.points);
+    if (s.dist < bestDist) {
+      bestDist = s.dist;
+      bestW = rv.width;
+      bestWaterY = THREE.MathUtils.lerp(s.a.y ?? 0, s.b.y ?? 0, s.t);
     }
   }
   return { dist: bestDist, width: bestW, waterY: bestWaterY };
@@ -173,30 +212,63 @@ export function getRiverDistance(x, z) {
   return sampleRiver(x, z);
 }
 
-// Flat walkable wooden pier in the eastern harbour village
-export function getBridgeDeckY(x, z) {
-  if (x >= 286 && x <= 326 && Math.abs(z - 12) <= 3.2) {
-    return 1.35;
+export function getPathDistance(x, z) {
+  let bestDist = Infinity;
+  let bestW = 4.4;
+  for (let i = 0; i < PATHS.length; i++) {
+    const s = samplePolyline(x, z, PATHS[i].points);
+    if (s.dist < bestDist) {
+      bestDist = s.dist;
+      bestW = PATHS[i].width;
+    }
   }
+  return { dist: bestDist, width: bestW };
+}
+
+// Flat walkable height for all 4 arched wooden bridges + 2 eastern harbour jetties
+export function getBridgeDeckY(x, z) {
+  // Arched river bridges
+  for (let i = 0; i < BRIDGES.length; i++) {
+    const b = BRIDGES[i];
+    const dx = x - b.x, dz = z - b.z;
+    const c = Math.cos(-b.rotY), s = Math.sin(-b.rotY);
+    const lx = dx * c - dz * s;
+    const lz = dx * s + dz * c;
+    if (Math.abs(lx) <= b.length * 0.52 && Math.abs(lz) <= b.width * 0.52) {
+      const t = Math.abs(lx) / (b.length * 0.5);
+      return b.baseY + (1 - t * t) * 1.1;
+    }
+  }
+  // East Harbour main north jetty & south jetty
+  if (x >= 292 && x <= 346 && Math.abs(z + 18) <= 3.6) return 1.55;
+  if (x >= 286 && x <= 338 && Math.abs(z - 40) <= 3.2) return 1.55;
   return -Infinity;
 }
 
+export function isInRiver(x, z) {
+  if (getBridgeDeckY(x, z) > -100) return false;
+  const rInfo = sampleRiver(x, z);
+  return rInfo.dist < rInfo.width * 0.92;
+}
+
+// =========================================================================
+// HEIGHTFIELD: DRY HUB, WIDE FLAT HOUSE PADS, RAISED RIVERBANKS, VOLCANO & SNOW
+// =========================================================================
 export function getCountrysideHeight(x, z) {
   const dist = Math.hypot(x, z);
-  const spawnFlatten = THREE.MathUtils.smoothstep(dist, 18, 42);
+  const spawnFlatten = THREE.MathUtils.smoothstep(dist, 26, 52);
 
-  // Slightly flatter, gentler rolling plateau
-  const h1 = Math.sin(x * 0.015) * Math.cos(z * 0.013) * 6.8;
-  const h2 = Math.sin(x * 0.036 + 1.3) * Math.sin(z * 0.032 + 0.7) * 3.0;
-  const h3 = Math.cos((x + z) * 0.07) * 1.1;
+  const h1 = Math.sin(x * 0.015) * Math.cos(z * 0.013) * 6.0;
+  const h2 = Math.sin(x * 0.035 + 1.3) * Math.sin(z * 0.031 + 0.7) * 2.6;
+  const h3 = Math.cos((x + z) * 0.07) * 0.9;
 
   let h = CLIFF_HEIGHT_BASE + (h1 + h2 + h3) * spawnFlatten;
 
-  // Steep-sided Volcano cone (> 45° near the top so players cannot climb to the rim)
+  // Steep-sided Volcano cone (> 45° near top)
   const vDist = Math.hypot(x - VOLCANO.x, z - VOLCANO.z);
   if (vDist < VOLCANO.radius) {
     const u = 1 - THREE.MathUtils.clamp((vDist - VOLCANO.craterR) / (VOLCANO.radius - VOLCANO.craterR), 0, 1);
-    const steepProfile = Math.pow(u, 1.55); // gentle foothills, very steep upper cone (>45°)
+    const steepProfile = Math.pow(u, 1.55);
     const ridgeNoise = Math.sin(Math.atan2(z - VOLCANO.z, x - VOLCANO.x) * 7) * 2.4 * steepProfile;
     h += steepProfile * VOLCANO.height + ridgeNoise;
     if (vDist < VOLCANO.craterR) {
@@ -215,32 +287,52 @@ export function getCountrysideHeight(x, z) {
     }
   }
 
-  // Elevated Central Lake basin (above sea level, water surface at 11.5m)
+  // Elevated lake basin (surfaceY = 9.2m, lower than hero cottage at 14.0m)
   const ld = Math.hypot(x - CENTRAL_LAKE.x, z - CENTRAL_LAKE.z);
-  if (ld < CENTRAL_LAKE.r * 1.25) {
-    const lt = 1 - THREE.MathUtils.smoothstep(ld, CENTRAL_LAKE.r * 0.55, CENTRAL_LAKE.r * 1.25);
-    const rimTarget = CENTRAL_LAKE.surfaceY + 0.9;
-    h = THREE.MathUtils.lerp(h, rimTarget, lt * 0.85);
-    if (ld < CENTRAL_LAKE.r * 0.95) {
-      const bedT = 1 - THREE.MathUtils.smoothstep(ld, 0, CENTRAL_LAKE.r * 0.95);
-      h = THREE.MathUtils.lerp(h, CENTRAL_LAKE.surfaceY - 4.2, bedT * 0.92);
+  if (ld < CENTRAL_LAKE.r * 1.35) {
+    const rimT = 1 - THREE.MathUtils.smoothstep(ld, CENTRAL_LAKE.r * 0.82, CENTRAL_LAKE.r * 1.35);
+    h = THREE.MathUtils.lerp(h, CENTRAL_LAKE.surfaceY + 1.4, rimT * 0.85);
+    if (ld < CENTRAL_LAKE.r * 0.98) {
+      const bedT = 1 - THREE.MathUtils.smoothstep(ld, 0, CENTRAL_LAKE.r * 0.98);
+      h = THREE.MathUtils.lerp(h, CENTRAL_LAKE.surfaceY - 3.6, bedT * 0.96);
     }
   }
 
-  // Carve descending river channels gently below each river's local water elevation
-  const rInfo = sampleRiver(x, z);
-  const chanHalf = rInfo.width * 0.88;
-  if (rInfo.dist < chanHalf * 1.8 && vDist > VOLCANO.craterR * 1.5) {
-    const rt = 1 - THREE.MathUtils.smoothstep(rInfo.dist, chanHalf * 0.35, chanHalf * 1.8);
-    const bedY = Math.min(rInfo.waterY - 1.6, h);
-    h = THREE.MathUtils.lerp(h, bedY, rt * 0.92);
+  // Gentle slope down toward the East Harbour shoreline
+  if (x > 215 && Math.abs(z) < 95) {
+    const ht = THREE.MathUtils.smoothstep(x, 215, 295);
+    h = THREE.MathUtils.lerp(h, 2.8, ht * 0.78);
   }
 
-  // Flatten slightly around town wall for the northern Walled Town
-  const td = Math.hypot(x - TOWN_WALL.x, z - TOWN_WALL.z);
-  if (td < TOWN_WALL.r + 18) {
-    const tt = 1 - THREE.MathUtils.smoothstep(td, TOWN_WALL.r, TOWN_WALL.r + 18);
-    h = THREE.MathUtils.lerp(h, CLIFF_HEIGHT_BASE - 0.5, tt * 0.65);
+  // Wide flat ground pads around ALL 26 houses (ample flat yard space around each house!)
+  for (let i = 0; i < HOUSES.length; i++) {
+    const hs = HOUSES[i];
+    const hd = Math.hypot(x - hs.x, z - hs.z);
+    const flatR = Math.max(hs.w, hs.d) * 1.2 + 8.5;
+    const blendR = flatR + 11.0;
+    if (hd < blendR) {
+      const pt = 1 - THREE.MathUtils.smoothstep(hd, flatR, blendR);
+      h = THREE.MathUtils.lerp(h, hs.padY, pt);
+    }
+  }
+
+  // Riverbeds + GUARANTEED higher banks on BOTH sides so you can never walk under a river!
+  const rInfo = sampleRiver(x, z);
+  const chanHalf = rInfo.width * 0.56;
+  const bankOuter = rInfo.width * 1.95;
+  if (rInfo.dist < bankOuter && ld > CENTRAL_LAKE.r * 0.65 && vDist > VOLCANO.craterR * 1.4) {
+    if (rInfo.dist < chanHalf * 1.15) {
+      // Deep channel bed strictly below water surface
+      const ct = 1 - THREE.MathUtils.smoothstep(rInfo.dist, chanHalf * 0.25, chanHalf * 1.15);
+      h = THREE.MathUtils.lerp(h, rInfo.waterY - 1.35, ct * 0.98);
+    } else {
+      // Ensure BOTH banks are strictly higher than the river water level!
+      const bt = 1 - THREE.MathUtils.smoothstep(rInfo.dist, chanHalf * 1.15, bankOuter);
+      const minBankY = rInfo.waterY + 1.15;
+      if (h < minBankY) {
+        h = THREE.MathUtils.lerp(h, minBankY, bt * 0.95);
+      }
+    }
   }
 
   return h;
@@ -251,7 +343,7 @@ export function getTerrainHeight(x, z) {
   const theta = Math.atan2(z, x);
   const cliffR = getIslandRadius(theta);
   const steep = isSteepCliffSector(theta);
-  const innerDrop = steep ? cliffR - 3 : cliffR - 14; // steep cliffs drop over 9m -> >45°
+  const innerDrop = steep ? cliffR - 3 : cliffR - 16;
   const beachFootR = cliffR + 6;
   const waterEdgeR = cliffR + 28;
   const inlandH = getCountrysideHeight(x, z);
@@ -260,109 +352,65 @@ export function getTerrainHeight(x, z) {
     return inlandH;
   } else if (dist < beachFootR) {
     const t = THREE.MathUtils.smoothstep(dist, innerDrop, beachFootR);
-    const cliffNoise = Math.sin(theta * 36) * 0.6 + Math.cos(dist * 0.9) * 0.4;
-    return THREE.MathUtils.lerp(inlandH, 2.2, t) + cliffNoise * (1 - Math.abs(t * 2 - 1));
+    const cliffNoise = Math.sin(theta * 36) * 0.55 + Math.cos(dist * 0.9) * 0.35;
+    return THREE.MathUtils.lerp(inlandH, 2.0, t) + cliffNoise * (1 - Math.abs(t * 2 - 1));
   } else if (dist < waterEdgeR) {
     const t = THREE.MathUtils.smoothstep(dist, beachFootR, waterEdgeR);
-    return THREE.MathUtils.lerp(2.2, SEA_LEVEL - 0.15, t);
+    return THREE.MathUtils.lerp(2.0, SEA_LEVEL - 0.2, t);
   } else {
     const t = THREE.MathUtils.clamp((dist - waterEdgeR) / 28, 0, 1);
-    return THREE.MathUtils.lerp(SEA_LEVEL - 0.15, -6.5, t);
+    return THREE.MathUtils.lerp(SEA_LEVEL - 0.2, -6.5, t);
   }
 }
 
 // =========================================================================
-// ISLAND TERRAIN MESH
+// ISLAND TERRAIN MESH (With Painted Dirt Paths, Snow, Volcano & Beaches)
 // =========================================================================
 function createGrassTextures() {
   const size = 512;
-  const colorCanvas = document.createElement('canvas');
-  colorCanvas.width = size;
-  colorCanvas.height = size;
+  const colorCanvas = document.createElement('canvas'); colorCanvas.width = size; colorCanvas.height = size;
   const cCtx = colorCanvas.getContext('2d');
-
-  const bumpCanvas = document.createElement('canvas');
-  bumpCanvas.width = size;
-  bumpCanvas.height = size;
+  const bumpCanvas = document.createElement('canvas'); bumpCanvas.width = size; bumpCanvas.height = size;
   const bCtx = bumpCanvas.getContext('2d');
-
-  cCtx.fillStyle = '#e5eae0';
-  cCtx.fillRect(0, 0, size, size);
-  bCtx.fillStyle = '#787878';
-  bCtx.fillRect(0, 0, size, size);
-
+  cCtx.fillStyle = '#e5eae0'; cCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#787878'; bCtx.fillRect(0, 0, size, size);
   let s = 918273;
-  const texRand = () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
-
-  for (let i = 0; i < 420; i++) {
-    const x = texRand() * size;
-    const y = texRand() * size;
-    const rad = 8 + texRand() * 26;
-    const shade = Math.floor(205 + texRand() * 42);
-    const bShade = Math.floor(100 + texRand() * 55);
+  const texRand = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  for (let i = 0; i < 400; i++) {
+    const x = texRand() * size, y = texRand() * size, rad = 8 + texRand() * 26;
+    const shade = Math.floor(205 + texRand() * 42), bShade = Math.floor(100 + texRand() * 55);
     cCtx.fillStyle = `rgba(${shade - 6}, ${shade}, ${shade - 10}, 0.14)`;
     cCtx.beginPath(); cCtx.arc(x, y, rad, 0, Math.PI * 2); cCtx.fill();
     bCtx.fillStyle = `rgba(${bShade}, ${bShade}, ${bShade}, 0.18)`;
     bCtx.beginPath(); bCtx.arc(x, y, rad, 0, Math.PI * 2); bCtx.fill();
   }
-
-  for (let i = 0; i < 3200; i++) {
-    const x = texRand() * size;
-    const y = texRand() * size;
-    const len = 4 + texRand() * 10;
-    const ang = (texRand() - 0.5) * 0.7;
+  for (let i = 0; i < 3000; i++) {
+    const x = texRand() * size, y = texRand() * size, len = 4 + texRand() * 10, ang = (texRand() - 0.5) * 0.7;
     const bright = texRand() > 0.45;
     const cVal = bright ? Math.floor(232 + texRand() * 23) : Math.floor(172 + texRand() * 34);
     const bVal = bright ? Math.floor(165 + texRand() * 75) : Math.floor(55 + texRand() * 45);
-    cCtx.strokeStyle = `rgba(${cVal - 5}, ${cVal}, ${cVal - 10}, 0.42)`;
-    cCtx.lineWidth = 1.2;
-    cCtx.beginPath();
-    cCtx.moveTo(x, y);
-    cCtx.lineTo(x + Math.sin(ang) * len, y - Math.cos(ang) * len);
-    cCtx.stroke();
-    bCtx.strokeStyle = `rgba(${bVal}, ${bVal}, ${bVal}, 0.5)`;
-    bCtx.lineWidth = 1.2;
-    bCtx.beginPath();
-    bCtx.moveTo(x, y);
-    bCtx.lineTo(x + Math.sin(ang) * len, y - Math.cos(ang) * len);
-    bCtx.stroke();
+    cCtx.strokeStyle = `rgba(${cVal - 5}, ${cVal}, ${cVal - 10}, 0.42)`; cCtx.lineWidth = 1.2;
+    cCtx.beginPath(); cCtx.moveTo(x, y); cCtx.lineTo(x + Math.sin(ang) * len, y - Math.cos(ang) * len); cCtx.stroke();
+    bCtx.strokeStyle = `rgba(${bVal}, ${bVal}, ${bVal}, 0.5)`; bCtx.lineWidth = 1.2;
+    bCtx.beginPath(); bCtx.moveTo(x, y); bCtx.lineTo(x + Math.sin(ang) * len, y - Math.cos(ang) * len); bCtx.stroke();
   }
-
   const map = new THREE.CanvasTexture(colorCanvas);
   map.wrapS = THREE.RepeatWrapping; map.wrapT = THREE.RepeatWrapping;
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   const bumpMap = new THREE.CanvasTexture(bumpCanvas);
-  bumpMap.wrapS = THREE.RepeatWrapping; bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.anisotropy = 4;
+  bumpMap.wrapS = THREE.RepeatWrapping; bumpMap.wrapT = THREE.RepeatWrapping; bumpMap.anisotropy = 4;
   return { map, bumpMap };
 }
 
 function buildIslandTerrain() {
-  const radialSegs = 148;
-  const angularSegs = 180;
-  const maxMeshR = WORLD_RADIUS + 26;
+  const radialSegs = 152, angularSegs = 184, maxMeshR = WORLD_RADIUS + 26;
+  const positions = [], colors = [], uvs = [], indices = [];
 
-  const positions = [];
-  const colors = [];
-  const uvs = [];
-  const indices = [];
-
-  const cLowGrass = new THREE.Color(0x3a8436);
-  const cMidGrass = new THREE.Color(0x4f9f41);
-  const cHighGrass = new THREE.Color(0x78b854);
-  const cCliffTop = new THREE.Color(0x7c7465);
-  const cCliffRock = new THREE.Color(0x524c44);
-  const cSand = new THREE.Color(0xe6cf9a);
-  const cWetSand = new THREE.Color(0xc2a972);
-  const cSeabed = new THREE.Color(0x2a4552);
-  const cVolcanoBasalt = new THREE.Color(0x383432);
-  const cVolcanoAsh = new THREE.Color(0x5c534c);
-  const cVolcanoCrater = new THREE.Color(0x7a2e1d);
-  const cSnow = new THREE.Color(0xf1f5f9);
-  const cIce = new THREE.Color(0xcbe0f5);
+  const cLowGrass = new THREE.Color(0x3a8436), cMidGrass = new THREE.Color(0x4f9f41), cHighGrass = new THREE.Color(0x78b854);
+  const cCliffTop = new THREE.Color(0x7c7465), cCliffRock = new THREE.Color(0x524c44);
+  const cSand = new THREE.Color(0xe6cf9a), cWetSand = new THREE.Color(0xc2a972), cSeabed = new THREE.Color(0x2a4552);
+  const cVolcanoBasalt = new THREE.Color(0x383432), cVolcanoAsh = new THREE.Color(0x5c534c), cVolcanoCrater = new THREE.Color(0x7a2e1d);
+  const cSnow = new THREE.Color(0xf1f5f9), cIce = new THREE.Color(0xcbe0f5), cPath = new THREE.Color(0xc8ab72);
 
   positions.push(0, getTerrainHeight(0, 0), 0);
   colors.push(cMidGrass.r, cMidGrass.g, cMidGrass.b);
@@ -372,37 +420,27 @@ function buildIslandTerrain() {
     const radius = (r / radialSegs) * maxMeshR;
     for (let a = 0; a < angularSegs; a++) {
       const theta = (a / angularSegs) * Math.PI * 2;
-      const x = Math.cos(theta) * radius;
-      const z = Math.sin(theta) * radius;
+      const x = Math.cos(theta) * radius, z = Math.sin(theta) * radius;
       const y = getTerrainHeight(x, z);
-      positions.push(x, y, z);
-      uvs.push(x * 0.16, z * 0.16);
+      positions.push(x, y, z); uvs.push(x * 0.16, z * 0.16);
 
-      const cliffR = getIslandRadius(theta);
-      const beachFootR = cliffR + 6;
-      const waterEdgeR = cliffR + 28;
+      const cliffR = getIslandRadius(theta), beachFootR = cliffR + 6, waterEdgeR = cliffR + 28;
       const vDist = Math.hypot(x - VOLCANO.x, z - VOLCANO.z);
       const col = new THREE.Color();
 
-      if (radius > waterEdgeR + 4) {
-        col.copy(cSeabed);
-      } else if (radius >= beachFootR - 1) {
-        const bt = THREE.MathUtils.clamp((radius - beachFootR) / (waterEdgeR - beachFootR), 0, 1);
-        col.copy(cSand).lerp(cWetSand, bt);
+      if (radius > waterEdgeR + 4) col.copy(cSeabed);
+      else if (radius >= beachFootR - 1) {
+        col.copy(cSand).lerp(cWetSand, THREE.MathUtils.clamp((radius - beachFootR) / (waterEdgeR - beachFootR), 0, 1));
       } else if (radius > cliffR - 10) {
-        const cliffT = THREE.MathUtils.clamp((y - 2.2) / 14, 0, 1);
-        col.copy(cCliffRock).lerp(cCliffTop, cliffT);
+        col.copy(cCliffRock).lerp(cCliffTop, THREE.MathUtils.clamp((y - 2.0) / 14, 0, 1));
       } else if (vDist < VOLCANO.radius * 0.90 && y > 22) {
-        const vt = THREE.MathUtils.clamp((y - 22) / 50, 0, 1);
-        col.copy(cVolcanoAsh).lerp(cVolcanoBasalt, vt);
+        col.copy(cVolcanoAsh).lerp(cVolcanoBasalt, THREE.MathUtils.clamp((y - 22) / 50, 0, 1));
         if (vDist < VOLCANO.craterR * 1.15) {
-          const ct = 1 - THREE.MathUtils.smoothstep(vDist, 0, VOLCANO.craterR * 1.15);
-          col.lerp(cVolcanoCrater, ct * 0.75);
+          col.lerp(cVolcanoCrater, (1 - THREE.MathUtils.smoothstep(vDist, 0, VOLCANO.craterR * 1.15)) * 0.75);
         }
       } else if (z > 135 && y > 18) {
-        // Southern hemisphere snow cap on the southern mountain range
         const st = THREE.MathUtils.clamp((y - 18) / 14, 0, 1);
-        col.copy(cMidGrass).lerp(cIce, st * 0.7).lerp(cSnow, st);
+        col.copy(cMidGrass).lerp(cIce, st * 0.65).lerp(cSnow, st);
       } else if (y < 2.2) {
         if (y < SEA_LEVEL - 0.5) col.copy(cSeabed);
         else col.copy(cSand).lerp(cWetSand, THREE.MathUtils.clamp((2.2 - y) / 2.7, 0, 1));
@@ -410,26 +448,26 @@ function buildIslandTerrain() {
         const t = THREE.MathUtils.clamp((y - 6) / 20, 0, 1);
         col.copy(cLowGrass).lerp(cMidGrass, THREE.MathUtils.clamp(t * 1.4, 0, 1));
         if (t > 0.55) col.lerp(cHighGrass, (t - 0.55) * 1.6);
-        if (z > 155) {
-          col.lerp(cSnow, THREE.MathUtils.clamp((z - 155) / 65, 0, 0.78));
-        }
+        if (z > 155) col.lerp(cSnow, THREE.MathUtils.clamp((z - 155) / 65, 0, 0.78));
+      }
+
+      // Blend dirt paths cleanly across terrain
+      const pInfo = getPathDistance(x, z);
+      if (pInfo.dist < pInfo.width && radius < cliffR - 6) {
+        const pt = 1 - THREE.MathUtils.smoothstep(pInfo.dist, pInfo.width * 0.35, pInfo.width);
+        col.lerp(cPath, pt * 0.85);
       }
 
       colors.push(col.r, col.g, col.b);
     }
   }
 
-  for (let a = 0; a < angularSegs; a++) {
-    const nextA = (a + 1) % angularSegs;
-    indices.push(0, 1 + nextA, 1 + a);
-  }
+  for (let a = 0; a < angularSegs; a++) indices.push(0, 1 + ((a + 1) % angularSegs), 1 + a);
   for (let r = 1; r < radialSegs; r++) {
-    const ringStart = 1 + (r - 1) * angularSegs;
-    const nextRingStart = 1 + r * angularSegs;
+    const ringStart = 1 + (r - 1) * angularSegs, nextRingStart = 1 + r * angularSegs;
     for (let a = 0; a < angularSegs; a++) {
       const nextA = (a + 1) % angularSegs;
-      const v00 = ringStart + a, v01 = ringStart + nextA;
-      const v10 = nextRingStart + a, v11 = nextRingStart + nextA;
+      const v00 = ringStart + a, v01 = ringStart + nextA, v10 = nextRingStart + a, v11 = nextRingStart + nextA;
       indices.push(v00, v01, v11, v00, v11, v10);
     }
   }
@@ -442,92 +480,219 @@ function buildIslandTerrain() {
   terrainGeo.computeVertexNormals();
 
   const { map: grassTex, bumpMap: grassBumpTex } = createGrassTextures();
-  const terrainMat = new THREE.MeshStandardMaterial({
-    vertexColors: true, map: grassTex, bumpMap: grassBumpTex, bumpScale: 0.25,
-    roughness: 0.94, metalness: 0.02, flatShading: false
-  });
-  scene.add(new THREE.Mesh(terrainGeo, terrainMat));
+  scene.add(new THREE.Mesh(terrainGeo, new THREE.MeshStandardMaterial({
+    vertexColors: true, map: grassTex, bumpMap: grassBumpTex, bumpScale: 0.24, roughness: 0.94, metalness: 0.02
+  })));
 }
 
 // =========================================================================
-// ELEVATED CENTRAL LAKE, DESCENDING RIVERS & ANIMATED WATERFALL
+// ELEVATED LAKE, ANIMATED FLOWING RIVERS & WATERFALLS (NO BREAKS!)
 // =========================================================================
+function createFlowingWaterTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128; canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#1888b2';
+  ctx.fillRect(0, 0, 128, 256);
+  // Subtle white/cyan current streaks moving downward along +V
+  for (let i = 0; i < 42; i++) {
+    const x = Math.random() * 128;
+    const y = Math.random() * 256;
+    const h = 24 + Math.random() * 52;
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, 'rgba(210, 245, 255, 0)');
+    g.addColorStop(0.5, 'rgba(210, 245, 255, 0.58)');
+    g.addColorStop(1, 'rgba(210, 245, 255, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, 3 + Math.random() * 4, h);
+    if (y + h > 256) ctx.fillRect(x, y - 256, 3 + Math.random() * 4, h);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const riverFlowTex = createFlowingWaterTexture();
 const freshWaterMat = new THREE.MeshStandardMaterial({
-  color: 0x1680a6, roughness: 0.14, metalness: 0.28,
-  side: THREE.DoubleSide, transparent: true, opacity: 0.86
+  color: 0x1a94be, roughness: 0.14, metalness: 0.25,
+  side: THREE.DoubleSide, transparent: true, opacity: 0.88
+});
+const riverFlowMat = new THREE.MeshStandardMaterial({
+  map: riverFlowTex, color: 0xbdeeff, roughness: 0.12, metalness: 0.18,
+  side: THREE.DoubleSide, transparent: true, opacity: 0.90
 });
 
-const WF_COUNT = 90;
-const wfPositions = new Float32Array(WF_COUNT * 3);
-const wfData = [];
-let wfGeo = null;
+const wfSystems = [];
 
-function buildFreshwaterAndWaterfall() {
-  // Elevated central lake disc at surfaceY = 11.5 (zero tide)
-  const lakeGeo = new THREE.CircleGeometry(CENTRAL_LAKE.r * 0.98, 40);
+function buildFreshwaterAndWaterfalls() {
+  // Elevated lake disc at (68, -88), surfaceY = 9.2m
+  const lakeGeo = new THREE.CircleGeometry(CENTRAL_LAKE.r * 1.02, 44);
   lakeGeo.rotateX(-Math.PI / 2);
   const lakeMesh = new THREE.Mesh(lakeGeo, freshWaterMat);
   lakeMesh.position.set(CENTRAL_LAKE.x, CENTRAL_LAKE.surfaceY, CENTRAL_LAKE.z);
   scene.add(lakeMesh);
 
-  // Descending river ribbons
+  // Flowing river ribbons with continuous V-coordinates from lake -> ocean
   for (let r = 0; r < RIVERS.length; r++) {
     const rv = RIVERS[r];
     const pts = rv.points;
-    const positions = [];
-    const indices = [];
+    const positions = [], uvs = [], indices = [];
     const segsPerSpan = 8;
     let vCount = 0;
+    let distAccum = 0;
+
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i], b = pts[i + 1];
       const dx = b.x - a.x, dz = b.z - a.z;
-      const len = Math.hypot(dx, dz) || 1;
-      const px = -dz / len * (rv.width * 0.58);
-      const pz = dx / len * (rv.width * 0.58);
+      const segLen = Math.hypot(dx, dz) || 1;
+      const px = -dz / segLen * (rv.width * 0.62);
+      const pz = dx / segLen * (rv.width * 0.62);
       for (let s = 0; s < segsPerSpan; s++) {
         const t = s / segsPerSpan;
         const cx = THREE.MathUtils.lerp(a.x, b.x, t);
         const cz = THREE.MathUtils.lerp(a.z, b.z, t);
         const cy = THREE.MathUtils.lerp(a.y, b.y, t);
+        const vCoord = (distAccum + segLen * t) * 0.045;
         positions.push(cx - px, cy, cz - pz, cx + px, cy, cz + pz);
+        uvs.push(0, vCoord, 1, vCoord);
         if (vCount >= 2) {
           indices.push(vCount - 2, vCount - 1, vCount + 1, vCount - 2, vCount + 1, vCount);
         }
         vCount += 2;
       }
+      distAccum += segLen;
     }
+    const last = pts[pts.length - 1];
+    const prev = pts[pts.length - 2];
+    const ldx = last.x - prev.x, ldz = last.z - prev.z, llen = Math.hypot(ldx, ldz) || 1;
+    const lpx = -ldz / llen * (rv.width * 0.62), lpz = ldx / llen * (rv.width * 0.62);
+    positions.push(last.x - lpx, last.y, last.z - lpz, last.x + lpx, last.y, last.z + lpz);
+    uvs.push(0, distAccum * 0.045, 1, distAccum * 0.045);
+    indices.push(vCount - 2, vCount - 1, vCount + 1, vCount - 2, vCount + 1, vCount);
+
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     g.setIndex(indices);
     g.computeVertexNormals();
-    scene.add(new THREE.Mesh(g, freshWaterMat));
+    scene.add(new THREE.Mesh(g, riverFlowMat));
   }
 
-  // Animated waterfall particles plunging at SW cove
-  for (let i = 0; i < WF_COUNT; i++) {
-    const life = Math.random();
-    const spread = (Math.random() - 0.5) * WATERFALL.width;
-    wfData.push({ life, speed: 0.75 + Math.random() * 0.55, spread });
-    wfPositions[i * 3] = WATERFALL.x + spread * 0.6;
-    wfPositions[i * 3 + 1] = THREE.MathUtils.lerp(WATERFALL.topY, WATERFALL.bottomY, life);
-    wfPositions[i * 3 + 2] = WATERFALL.z + spread * 0.6;
+  // Animated waterfall sprays for both drops
+  const wfMat = new THREE.PointsMaterial({ color: 0xe6f9ff, size: 1.45, transparent: true, opacity: 0.85, depthWrite: false });
+  for (let w = 0; w < WATERFALLS.length; w++) {
+    const wf = WATERFALLS[w];
+    const count = 65;
+    const wfPos = new Float32Array(count * 3);
+    const data = [];
+    for (let i = 0; i < count; i++) {
+      const life = Math.random();
+      const spread = (Math.random() - 0.5) * wf.width * 0.85;
+      data.push({ life, speed: 0.75 + Math.random() * 0.55, spread });
+      wfPos[i * 3] = wf.x + spread * 0.4;
+      wfPos[i * 3 + 1] = THREE.MathUtils.lerp(wf.topY, wf.bottomY, life);
+      wfPos[i * 3 + 2] = wf.z + spread * 0.4;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(wfPos, 3));
+    scene.add(new THREE.Points(g, wfMat));
+    wfSystems.push({ wf, geo: g, data, count });
   }
-  wfGeo = new THREE.BufferGeometry();
-  wfGeo.setAttribute('position', new THREE.BufferAttribute(wfPositions, 3));
-  const wfMat = new THREE.PointsMaterial({
-    color: 0xe6f9ff, size: 1.45, transparent: true, opacity: 0.85, depthWrite: false
-  });
-  scene.add(new THREE.Points(wfGeo, wfMat));
+}
+
+// =========================================================================
+// WOODEN BRIDGES, EAST HARBOUR QUAY, PIERS & BOBBING BOATS
+// =========================================================================
+const bobbingBoats = [];
+
+function buildBridgesAndHarbour() {
+  const deckMat = new THREE.MeshStandardMaterial({ color: 0x7c5333, roughness: 0.90 });
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x4b311d, roughness: 0.92 });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6b6f75, roughness: 0.95 });
+
+  // 4 arched wooden river bridges
+  for (let i = 0; i < BRIDGES.length; i++) {
+    const b = BRIDGES[i];
+    const g = new THREE.Group();
+    g.position.set(b.x, b.baseY, b.z);
+    g.rotation.y = b.rotY;
+    const planks = 14, plankLen = b.length / planks;
+    for (let p = 0; p < planks; p++) {
+      const lx = -b.length * 0.5 + (p + 0.5) * plankLen;
+      const t = Math.abs(lx) / (b.length * 0.5);
+      const arch = (1 - t * t) * 1.1;
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(plankLen * 0.92, 0.24, b.width), deckMat);
+      plank.position.set(lx, arch - 0.12, 0);
+      g.add(plank);
+    }
+    for (const side of [-1, 1]) {
+      const pz = side * (b.width * 0.5 - 0.18);
+      for (let p = 0; p < 5; p++) {
+        const lx = -b.length * 0.45 + (p / 4) * (b.length * 0.90);
+        const arch = (1 - Math.pow(Math.abs(lx) / (b.length * 0.5), 2)) * 1.1;
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.3, 0.24), postMat);
+        post.position.set(lx, arch + 0.48, pz); g.add(post);
+      }
+      for (let p = 0; p < 4; p++) {
+        const x0 = -b.length * 0.45 + (p / 4) * (b.length * 0.90);
+        const x1 = -b.length * 0.45 + ((p + 1) / 4) * (b.length * 0.90);
+        const y0 = (1 - Math.pow(Math.abs(x0) / (b.length * 0.5), 2)) * 1.1 + 1.02;
+        const y1 = (1 - Math.pow(Math.abs(x1) / (b.length * 0.5), 2)) * 1.1 + 1.02;
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(x1 - x0, y1 - y0), 0.14, 0.16), deckMat);
+        rail.position.set((x0 + x1) * 0.5, (y0 + y1) * 0.5, pz);
+        rail.rotation.z = Math.atan2(y1 - y0, x1 - x0);
+        g.add(rail);
+      }
+    }
+    scene.add(g);
+  }
+
+  // East Harbour stone seawall / quay
+  const quay = new THREE.Mesh(new THREE.BoxGeometry(6.5, 3.2, 86), stoneMat);
+  quay.position.set(290, 0.8, 12);
+  scene.add(quay);
+
+  // Two walkable timber jetties extending into the East Harbour
+  const jetty1 = new THREE.Mesh(new THREE.BoxGeometry(54, 0.55, 7.0), deckMat);
+  jetty1.position.set(319, 1.3, -18);
+  scene.add(jetty1);
+  const jetty2 = new THREE.Mesh(new THREE.BoxGeometry(52, 0.55, 6.2), deckMat);
+  jetty2.position.set(312, 1.3, 40);
+  scene.add(jetty2);
+
+  // Wooden mooring bollards along jetties
+  for (const [bx, bz] of [[304,-21],[324,-21],[342,-21],[304,-15],[324,-15],[342,-15],[300,37],[322,37],[334,37]]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, 2.2, 8), postMat);
+    post.position.set(bx, 1.1, bz);
+    scene.add(post);
+  }
+
+  // Two bobbing wooden sailboats moored in the East Harbour
+  const hullMat = new THREE.MeshStandardMaterial({ color: 0x5c361e, roughness: 0.85 });
+  const sailMat = new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 0.8, side: THREE.DoubleSide });
+  for (const [bx, bz, rot] of [[332, -32, 0.25], [326, 26, -0.35]]) {
+    const boat = new THREE.Group();
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(8.5, 1.5, 3.6), hullMat);
+    hull.position.y = 0.4; boat.add(hull);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 8.5, 8), postMat);
+    mast.position.set(0.4, 4.6, 0); boat.add(mast);
+    const sailGeo = new THREE.PlaneGeometry(4.4, 5.2);
+    const sail = new THREE.Mesh(sailGeo, sailMat);
+    sail.position.set(0.4, 5.1, 0.2); boat.add(sail);
+    boat.position.set(bx, SEA_LEVEL + 0.1, bz);
+    boat.rotation.y = rot;
+    scene.add(boat);
+    bobbingBoats.push({ boat, phase: bx * 0.1 });
+  }
 }
 
 // =========================================================================
 // GRASS TUFTS
 // =========================================================================
 function buildGrassTufts() {
-  const positions = [];
-  const colors = [];
-  const cRoot = new THREE.Color(0x285e2a);
-  const cTip = new THREE.Color(0x7cc452);
+  const positions = [], colors = [];
+  const cRoot = new THREE.Color(0x285e2a), cTip = new THREE.Color(0x7cc452);
   for (let b = 0; b < 5; b++) {
     const ang = (b / 5) * Math.PI * 2 + (b % 2) * 0.25;
     const ox = Math.cos(ang) * 0.09, oz = Math.sin(ang) * 0.09;
@@ -557,8 +722,9 @@ function buildGrassTufts() {
     const x = Math.cos(theta) * r, z = Math.sin(theta) * r;
     if (Math.hypot(x - CENTRAL_LAKE.x, z - CENTRAL_LAKE.z) < CENTRAL_LAKE.r + 3) continue;
     if (Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < VOLCANO.radius * 0.85) continue;
-    if (z > 165) continue; // keep snow mostly clear of grass tufts
+    if (z > 165) continue;
     if (sampleRiver(x, z).dist < sampleRiver(x, z).width * 1.15) continue;
+    if (getPathDistance(x, z).dist < getPathDistance(x, z).width * 1.1) continue;
     const y = getTerrainHeight(x, z);
     if (y < 2.2 || y > 32) continue;
     dummy.position.set(x, y - 0.03, z);
@@ -573,7 +739,7 @@ function buildGrassTufts() {
 }
 
 // =========================================================================
-// OCEAN WAVES (ZERO TIDE)
+// OCEAN WAVES & FLOWING RIVER TEXTURE SCROLL (ZERO TIDE)
 // =========================================================================
 const oceanGeo = new THREE.PlaneGeometry(2400, 2400, 120, 120);
 oceanGeo.rotateX(-Math.PI / 2);
@@ -588,8 +754,7 @@ oceanMesh.position.y = SEA_LEVEL;
 export function updateOcean(timeSec, dayFactor) {
   const pos = oceanGeo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    const x = oceanBasePos[i * 3];
-    const z = oceanBasePos[i * 3 + 2];
+    const x = oceanBasePos[i * 3], z = oceanBasePos[i * 3 + 2];
     pos.setY(i,
       Math.sin(x * 0.032 + timeSec * 1.45) * 0.55
       + Math.cos(z * 0.028 - timeSec * 1.15) * 0.42
@@ -600,14 +765,20 @@ export function updateOcean(timeSec, dayFactor) {
   oceanGeo.computeVertexNormals();
   oceanMat.color.setHex(0x051829).lerp(new THREE.Color(0x0f5c82), dayFactor);
   freshWaterMat.color.setHex(0x082a40).lerp(new THREE.Color(0x1b8fb8), dayFactor);
+  riverFlowTex.offset.y = -timeSec * 0.38; // Scrolls streaks downhill toward the ocean!
+
+  for (let i = 0; i < bobbingBoats.length; i++) {
+    const b = bobbingBoats[i];
+    b.boat.position.y = SEA_LEVEL + 0.08 + Math.sin(timeSec * 1.6 + b.phase) * 0.16;
+    b.boat.rotation.z = Math.sin(timeSec * 1.2 + b.phase) * 0.04;
+  }
 }
 
 // =========================================================================
 // VOLCANO LAVA POOL, STREAMS, NIGHT GLOW HALO & PLUME
 // =========================================================================
 function createLavaTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256; canvas.height = 256;
+  const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 256;
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#3b0b04'; ctx.fillRect(0, 0, 256, 256);
   const grad = ctx.createRadialGradient(128, 128, 18, 128, 128, 124);
@@ -632,16 +803,13 @@ const lavaPool = new THREE.Mesh(lavaGeo, lavaMat);
 lavaPool.position.set(VOLCANO.x, getTerrainHeight(VOLCANO.x, VOLCANO.z) + 2.4, VOLCANO.z);
 
 function createGlowHaloTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256; canvas.height = 256;
+  const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 256;
   const ctx = canvas.getContext('2d');
   const g = ctx.createRadialGradient(128, 128, 8, 128, 128, 128);
   g.addColorStop(0.0, 'rgba(255, 195, 95, 0.95)'); g.addColorStop(0.28, 'rgba(255, 90, 20, 0.58)');
   g.addColorStop(0.62, 'rgba(210, 38, 6, 0.22)'); g.addColorStop(1.0, 'rgba(120, 10, 0, 0.0)');
   ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; return tex;
 }
 
 const volcanoHaloMat = new THREE.SpriteMaterial({
@@ -659,22 +827,18 @@ const lavaStreamMat = new THREE.MeshBasicMaterial({
 });
 function buildLavaStreams() {
   const streamAngles = [0.35, 1.48, 2.65, 3.92, 5.15];
-  const segs = 22;
   for (let s = 0; s < streamAngles.length; s++) {
-    const baseAngle = streamAngles[s];
-    const startR = VOLCANO.craterR * 0.78;
-    const endR = VOLCANO.radius * (0.62 + (s % 2) * 0.14);
+    const baseAngle = streamAngles[s], startR = VOLCANO.craterR * 0.78, endR = VOLCANO.radius * (0.62 + (s % 2) * 0.14);
     const positions = [], indices = [];
-    for (let i = 0; i <= segs; i++) {
-      const t = i / segs;
-      const r = THREE.MathUtils.lerp(startR, endR, t);
+    for (let i = 0; i <= 22; i++) {
+      const t = i / 22, r = THREE.MathUtils.lerp(startR, endR, t);
       const a = baseAngle + Math.sin(t * 7.5 + s * 2.1) * (0.06 + t * 0.04);
       const cx = VOLCANO.x + Math.cos(a) * r, cz = VOLCANO.z + Math.sin(a) * r;
       const w = (1.6 + Math.sin(t * Math.PI) * 1.9) * (1 - t * 0.35);
       const px = -Math.sin(a) * w, pz = Math.cos(a) * w;
       positions.push(cx - px, getTerrainHeight(cx - px, cz - pz) + 0.55, cz - pz,
                      cx + px, getTerrainHeight(cx + px, cz + pz) + 0.55, cz + pz);
-      if (i < segs) { const idx = i * 2; indices.push(idx, idx + 1, idx + 3, idx, idx + 3, idx + 2); }
+      if (i < 22) { const idx = i * 2; indices.push(idx, idx + 1, idx + 3, idx, idx + 3, idx + 2); }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -713,8 +877,7 @@ export function updateVolcanoPlume(dt, elapsedSec, dayFactor = 1.0) {
     const p = plumeData[i];
     p.life += dt * p.speed;
     if (p.life >= 1.0) { p.life = 0; p.ang = Math.random() * Math.PI * 2; p.rad = Math.random() * 8.5; }
-    const spread = p.rad + p.life * 22.0;
-    const a = p.ang + p.life * 1.55;
+    const spread = p.rad + p.life * 22.0, a = p.ang + p.life * 1.55;
     pos.setXYZ(i, VOLCANO.x + Math.cos(a) * spread, lavaPool.position.y + 1.5 + p.life * 76.0, VOLCANO.z + Math.sin(a) * spread);
   }
   pos.needsUpdate = true;
@@ -730,7 +893,7 @@ export function updateVolcanoPlume(dt, elapsedSec, dayFactor = 1.0) {
 }
 
 // =========================================================================
-// UNDERWATER WORLD + WATERFALL ANIMATION
+// UNDERWATER LIFE & WATERFALL PARTICLE UPDATES
 // =========================================================================
 const fishList = [];
 const BUBBLE_COUNT = 120;
@@ -752,9 +915,7 @@ function buildUnderwaterWorld() {
     const waterEdgeR = getIslandRadius(theta) + 28;
     const r = waterEdgeR + 6 + uRand() * (WORLD_RADIUS - waterEdgeR - 14);
     const x = Math.cos(theta) * r, z = Math.sin(theta) * r;
-    const y = getTerrainHeight(x, z);
-    const scale = 0.55 + uRand() * 1.15;
-    const isCoral = uRand() > 0.55;
+    const y = getTerrainHeight(x, z), scale = 0.55 + uRand() * 1.15, isCoral = uRand() > 0.55;
     const mesh = new THREE.Mesh(
       isCoral ? new THREE.IcosahedronGeometry(scale * 0.65, 0) : new THREE.DodecahedronGeometry(scale, 0),
       isCoral ? coralMats[Math.floor(uRand() * coralMats.length)] : seabedRockMat
@@ -778,25 +939,19 @@ function buildUnderwaterWorld() {
       orbitR = 8 + uRand() * 14;
       depth = SEA_LEVEL - (1.2 + uRand() * 2.2);
     }
-    const fishGroup = new THREE.Group();
+    const fg = new THREE.Group();
     const fMat = new THREE.MeshStandardMaterial({ color: fishColors[i % fishColors.length], roughness: 0.45, flatShading: true });
     const body = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.52, 6), fMat); body.rotation.x = Math.PI / 2;
     const tail = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.22, 4), fMat); tail.rotation.x = -Math.PI / 2; tail.position.z = -0.32;
-    fishGroup.add(body, tail);
-    scene.add(fishGroup);
-    fishList.push({ mesh: fishGroup, cx, cz, orbitR, depth, angle: uRand() * Math.PI * 2, speed: (0.35 + uRand() * 0.45) * (uRand() > 0.5 ? 1 : -1), phase: uRand() * Math.PI * 2 });
+    fg.add(body, tail); scene.add(fg);
+    fishList.push({ mesh: fg, cx, cz, orbitR, depth, angle: uRand() * Math.PI * 2, speed: (0.35 + uRand() * 0.45) * (uRand() > 0.5 ? 1 : -1), phase: uRand() * Math.PI * 2 });
   }
 
   for (let i = 0; i < BUBBLE_COUNT; i++) {
-    const a = uRand() * Math.PI * 2;
-    const r = getIslandRadius(a) + 30 + uRand() * 75;
-    const bx = Math.cos(a) * r, bz = Math.sin(a) * r;
-    const floorY = getTerrainHeight(bx, bz);
-    const life = uRand();
+    const a = uRand() * Math.PI * 2, r = getIslandRadius(a) + 30 + uRand() * 75;
+    const bx = Math.cos(a) * r, bz = Math.sin(a) * r, floorY = getTerrainHeight(bx, bz), life = uRand();
     bubbleData.push({ bx, bz, floorY, speed: 0.4 + uRand() * 0.5, life, phase: uRand() * Math.PI * 2 });
-    bubblePositions[i * 3] = bx;
-    bubblePositions[i * 3 + 1] = THREE.MathUtils.lerp(floorY, SEA_LEVEL - 0.1, life);
-    bubblePositions[i * 3 + 2] = bz;
+    bubblePositions[i * 3] = bx; bubblePositions[i * 3 + 1] = THREE.MathUtils.lerp(floorY, SEA_LEVEL - 0.1, life); bubblePositions[i * 3 + 2] = bz;
   }
   bubbleGeo = new THREE.BufferGeometry();
   bubbleGeo.setAttribute('position', new THREE.BufferAttribute(bubblePositions, 3));
@@ -805,40 +960,34 @@ function buildUnderwaterWorld() {
 
 export function updateUnderwater(dt, elapsedSec) {
   for (let i = 0; i < fishList.length; i++) {
-    const f = fishList[i];
-    f.angle += f.speed * dt;
+    const f = fishList[i]; f.angle += f.speed * dt;
     f.mesh.position.set(f.cx + Math.cos(f.angle) * f.orbitR, f.depth + Math.sin(elapsedSec * 2.0 + f.phase) * 0.28, f.cz + Math.sin(f.angle) * f.orbitR);
     f.mesh.rotation.y = -f.angle + (f.speed > 0 ? 0 : Math.PI);
   }
   if (bubbleGeo) {
     const pos = bubbleGeo.attributes.position;
     for (let i = 0; i < BUBBLE_COUNT; i++) {
-      const b = bubbleData[i];
-      b.life += dt * b.speed * 0.35;
-      if (b.life >= 1.0) b.life = 0;
+      const b = bubbleData[i]; b.life += dt * b.speed * 0.35; if (b.life >= 1.0) b.life = 0;
       pos.setXYZ(i, b.bx + Math.sin(elapsedSec * 2.5 + b.phase) * 0.18, THREE.MathUtils.lerp(b.floorY + 0.15, SEA_LEVEL - 0.08, b.life), b.bz + Math.cos(elapsedSec * 2.1 + b.phase) * 0.18);
     }
     pos.needsUpdate = true;
   }
-  if (wfGeo) {
-    const pos = wfGeo.attributes.position;
-    for (let i = 0; i < WF_COUNT; i++) {
-      const p = wfData[i];
-      p.life += dt * p.speed;
-      if (p.life >= 1.0) p.life = 0;
-      const y = THREE.MathUtils.lerp(WATERFALL.topY, WATERFALL.bottomY, p.life * p.life);
-      pos.setXYZ(i, WATERFALL.x + p.spread * 0.65 - p.life * 7.0, y, WATERFALL.z + p.spread * 0.65 + p.life * 5.0);
+  for (let s = 0; s < wfSystems.length; s++) {
+    const sys = wfSystems[s], wf = sys.wf, pos = sys.geo.attributes.position;
+    for (let i = 0; i < sys.count; i++) {
+      const p = sys.data[i]; p.life += dt * p.speed; if (p.life >= 1.0) p.life = 0;
+      const y = THREE.MathUtils.lerp(wf.topY, wf.bottomY, p.life * p.life);
+      pos.setXYZ(i, wf.x + p.spread * 0.45 + wf.dx * p.life * 8.0, y, wf.z + p.spread * 0.45 + wf.dz * p.life * 8.0);
     }
     pos.needsUpdate = true;
   }
 }
 
 // =========================================================================
-// 26 HOUSES, WALLED TOWN WALL, HARBOUR PIER, ROCKS, BUSHES & TREES
+// 26 HOUSES, WALLED TOWN WALL, ROCKS, BUSHES & TREES
 // =========================================================================
 export const colliders = [];
 export const oakPlacements = [];
-
 let seed = 42197;
 export function rand() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
 
@@ -863,49 +1012,37 @@ function buildTownAndVillages() {
 
   for (let i = 0; i < HOUSES.length; i++) {
     const c = HOUSES[i];
-    const groundY = getTerrainHeight(c.x, c.z);
     const g = new THREE.Group();
-    g.position.set(c.x, groundY - 0.25, c.z);
+    g.position.set(c.x, c.padY - 0.12, c.z);
     g.rotation.y = c.rotY;
 
-    const base = new THREE.Mesh(new THREE.BoxGeometry(c.w + 0.35, 0.9, c.d + 0.35), stoneMat);
-    base.position.y = 0.45; g.add(base);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(c.w + 0.4, 0.5, c.d + 0.4), stoneMat);
+    base.position.y = 0.25; g.add(base);
     const body = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h, c.d), wallMats[c.style] || wallMats.harbour);
-    body.position.y = 0.9 + c.h * 0.5; g.add(body);
+    body.position.y = 0.5 + c.h * 0.5; g.add(body);
     const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(c.w, c.d) * 0.78, 2.35, 4), roofMats[c.style] || roofMats.town);
-    roof.position.y = 0.9 + c.h + 1.05; roof.rotation.y = Math.PI / 4;
-    roof.scale.set(c.w / Math.max(c.w, c.d) * 1.12, 1, c.d / Math.max(c.w, c.d) * 1.12);
-    g.add(roof);
+    roof.position.y = 0.5 + c.h + 1.05; roof.rotation.y = Math.PI / 4;
+    roof.scale.set(c.w / Math.max(c.w, c.d) * 1.12, 1, c.d / Math.max(c.w, c.d) * 1.12); g.add(roof);
     const door = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.95, 0.14), trimMat);
-    door.position.set(0, 0.9 + 0.98, c.d * 0.5 + 0.03); g.add(door);
+    door.position.set(0, 0.5 + 0.98, c.d * 0.5 + 0.03); g.add(door);
     const fw = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.12), winGlowMat);
-    fw.position.set(c.w * 0.28, 0.9 + 1.65, c.d * 0.5 + 0.04); g.add(fw);
+    fw.position.set(c.w * 0.28, 0.5 + 1.65, c.d * 0.5 + 0.04); g.add(fw);
     g.userData = { id: c.id, name: c.name, region: c.region, quest: c.quest };
     scene.add(g);
     colliders.push({ x: c.x, z: c.z, radius: Math.max(c.w, c.d) * 0.55, type: 'house' });
   }
 
-  // Northern Walled Town low stone perimeter wall (with south & north gates)
+  // North Walled Town stone perimeter wall
   const segs = 22;
   for (let i = 0; i < segs; i++) {
     const a = (i / segs) * Math.PI * 2;
-    const isGate = Math.abs(Math.sin(a - Math.PI / 2)) > 0.96 || Math.abs(Math.sin(a + Math.PI / 2)) > 0.96;
-    if (isGate) continue;
-    const wx = TOWN_WALL.x + Math.cos(a) * TOWN_WALL.r;
-    const wz = TOWN_WALL.z + Math.sin(a) * TOWN_WALL.r;
+    if (Math.abs(Math.sin(a - Math.PI / 2)) > 0.96 || Math.abs(Math.sin(a + Math.PI / 2)) > 0.96) continue;
+    const wx = TOWN_WALL.x + Math.cos(a) * TOWN_WALL.r, wz = TOWN_WALL.z + Math.sin(a) * TOWN_WALL.r;
     const wy = getTerrainHeight(wx, wz);
-    const segLen = (2 * Math.PI * TOWN_WALL.r) / segs + 0.8;
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(segLen, 4.4, 2.2), stoneMat);
-    wall.position.set(wx, wy + 1.8, wz);
-    wall.rotation.y = -a + Math.PI / 2;
-    scene.add(wall);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry((2 * Math.PI * TOWN_WALL.r) / segs + 0.8, 4.4, 2.2), stoneMat);
+    wall.position.set(wx, wy + 1.8, wz); wall.rotation.y = -a + Math.PI / 2; scene.add(wall);
     colliders.push({ x: wx, z: wz, radius: 3.4, type: 'wall' });
   }
-
-  // Eastern Harbour Village wooden pier
-  const pier = new THREE.Mesh(new THREE.BoxGeometry(40, 0.5, 6.2), new THREE.MeshStandardMaterial({ color: 0x6e4b2e, roughness: 0.92 }));
-  pier.position.set(306, 1.1, 12);
-  scene.add(pier);
 }
 
 const rockMats = [
@@ -917,17 +1054,12 @@ const flowerMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0
 
 function addRock(x, z) {
   const y = getTerrainHeight(x, z), scale = 0.75 + rand() * 1.5;
-  const geo = new THREE.DodecahedronGeometry(scale, 0);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    pos.setXYZ(i, pos.getX(i) * (0.85 + rand() * 0.35), pos.getY(i) * (0.65 + rand() * 0.35), pos.getZ(i) * (0.85 + rand() * 0.35));
-  }
+  const geo = new THREE.DodecahedronGeometry(scale, 0), pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) pos.setXYZ(i, pos.getX(i) * (0.85 + rand() * 0.35), pos.getY(i) * (0.65 + rand() * 0.35), pos.getZ(i) * (0.85 + rand() * 0.35));
   geo.computeVertexNormals();
   const rock = new THREE.Mesh(geo, rockMats[Math.floor(rand() * rockMats.length)]);
-  rock.position.set(x, y + scale * 0.38, z);
-  rock.rotation.set(rand() * 0.4, rand() * Math.PI * 2, rand() * 0.4);
-  scene.add(rock);
-  colliders.push({ x, z, radius: scale * 0.92, type: 'rock' });
+  rock.position.set(x, y + scale * 0.38, z); rock.rotation.set(rand() * 0.4, rand() * Math.PI * 2, rand() * 0.4);
+  scene.add(rock); colliders.push({ x, z, radius: scale * 0.92, type: 'rock' });
 }
 
 function addPlant(x, z) {
@@ -937,15 +1069,13 @@ function addPlant(x, z) {
   for (let i = 0; i < clumps; i++) {
     const r = (0.46 + rand() * 0.3) * scale, ang = (i / clumps) * Math.PI * 2 + rand() * 0.5;
     const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), plantMat);
-    bush.position.set(Math.cos(ang) * r * 0.55, r * 0.72, Math.sin(ang) * r * 0.55);
-    group.add(bush);
+    bush.position.set(Math.cos(ang) * r * 0.55, r * 0.72, Math.sin(ang) * r * 0.55); group.add(bush);
   }
   if (rand() > 0.45) {
     const bud = new THREE.Mesh(new THREE.OctahedronGeometry(0.16 * scale, 0), flowerMat);
     bud.position.set(0, 0.95 * scale, 0); group.add(bud);
   }
-  scene.add(group);
-  colliders.push({ x, z, radius: 0.74 * scale, type: 'plant' });
+  scene.add(group); colliders.push({ x, z, radius: 0.74 * scale, type: 'plant' });
 }
 
 function scatterWorldObjects() {
@@ -957,7 +1087,8 @@ function scatterWorldObjects() {
       const x = Math.cos(theta) * r, z = Math.sin(theta) * r;
       if (Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < VOLCANO.radius * 0.85) continue;
       if (Math.hypot(x - CENTRAL_LAKE.x, z - CENTRAL_LAKE.z) < CENTRAL_LAKE.r + 6) continue;
-      if (sampleRiver(x, z).dist < sampleRiver(x, z).width * 1.3) continue;
+      if (sampleRiver(x, z).dist < sampleRiver(x, z).width * 1.45) continue;
+      if (getPathDistance(x, z).dist < getPathDistance(x, z).width * 1.6) continue;
       const h = getTerrainHeight(x, z);
       if (h < 2.2 || h > 36) continue;
       let blocked = false;
@@ -972,11 +1103,11 @@ function scatterWorldObjects() {
   // Extra dense oak grove around the West Tree Village
   for (let i = 0; i < 80; i++) {
     const ang = rand() * Math.PI * 2, rad = Math.sqrt(rand()) * 68;
-    const x = -212 + Math.cos(ang) * rad, z = -12 + Math.sin(ang) * rad;
+    const x = -222 + Math.cos(ang) * rad, z = -16 + Math.sin(ang) * rad;
+    if (getPathDistance(x, z).dist < 6.0 || sampleRiver(x, z).dist < 14) continue;
     let blocked = false;
     for (let k = 0; k < colliders.length; k++) {
-      const c = colliders[k];
-      if (Math.hypot(x - c.x, z - c.z) < c.radius + 5.2) { blocked = true; break; }
+      if (Math.hypot(x - colliders[k].x, z - colliders[k].z) < colliders[k].radius + 5.6) { blocked = true; break; }
     }
     if (!blocked && getTerrainHeight(x, z) > 3) {
       const scale = 0.88 + rand() * 0.55;
@@ -984,7 +1115,6 @@ function scatterWorldObjects() {
       colliders.push({ x, z, radius: 0.65 * scale, type: 'tree' });
     }
   }
-
   for (let i = 0; i < 290; i++) {
     tryPlace(22, 4.6, (x, z) => {
       const scale = 0.85 + rand() * 0.55;
@@ -999,7 +1129,8 @@ function scatterWorldObjects() {
 export function initTerrain(targetScene) {
   scene = targetScene;
   buildIslandTerrain();
-  buildFreshwaterAndWaterfall();
+  buildFreshwaterAndWaterfalls();
+  buildBridgesAndHarbour();
   buildGrassTufts();
   buildTownAndVillages();
   scene.add(oceanMesh);

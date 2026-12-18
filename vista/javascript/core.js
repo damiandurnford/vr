@@ -12,6 +12,10 @@ import {
   RIVERS,
   HOUSES,
   TOWN_WALL,
+  PATHS,
+  BRIDGES,
+  SNOW_PEAKS,
+  isInRiver,
   colliders,
   oakPlacements,
   rand,
@@ -21,7 +25,7 @@ import {
   updateOcean,
   updateVolcanoPlume,
   updateUnderwater
-} from './terrain.js?v=0.33';
+} from './terrain.js?v=0.34';
 import {
   cottagePos,
   loadCottage,
@@ -30,7 +34,7 @@ import {
   updateCottageChest,
   setCottageInside,
   applyCottagePhysics
-} from './cottage.js?v=0.33';
+} from './cottage.js?v=0.34';
 
 // =========================================================================
 // WORLD CONFIGURATION
@@ -790,11 +794,53 @@ function drawMinimap(px, pz, yawRad) {
   minimapCtx.strokeStyle = '#7c7465';
   minimapCtx.stroke();
 
-  // Southern snowy mountain range highlight
-  minimapCtx.fillStyle = 'rgba(226, 238, 250, 0.80)';
-  minimapCtx.beginPath();
-  minimapCtx.ellipse(128 + 10 * scale, 128 + 215 * scale, 155 * scale, 62 * scale, 0, 0, Math.PI * 2);
-  minimapCtx.fill();
+  // Southern snowy mountain peaks (shaded alpine ridges instead of flat oval)
+  for (let i = 0; i < SNOW_PEAKS.length; i++) {
+    const pk = SNOW_PEAKS[i];
+    const pxm = 128 + pk.x * scale;
+    const pym = 128 + pk.z * scale;
+    const pr = pk.r * scale * 0.46;
+    const ph = pk.r * scale * 0.38;
+    // Cool-blue eastern shadow slope
+    minimapCtx.fillStyle = '#94a3b8';
+    minimapCtx.beginPath();
+    minimapCtx.moveTo(pxm, pym - ph);
+    minimapCtx.lineTo(pxm + pr, pym + ph * 0.55);
+    minimapCtx.lineTo(pxm, pym + ph * 0.55);
+    minimapCtx.closePath();
+    minimapCtx.fill();
+    // Lit snow-white western slope
+    minimapCtx.fillStyle = '#e2e8f0';
+    minimapCtx.beginPath();
+    minimapCtx.moveTo(pxm, pym - ph);
+    minimapCtx.lineTo(pxm - pr, pym + ph * 0.55);
+    minimapCtx.lineTo(pxm, pym + ph * 0.55);
+    minimapCtx.closePath();
+    minimapCtx.fill();
+    // Bright crisp snow peak tip
+    minimapCtx.fillStyle = '#ffffff';
+    minimapCtx.beginPath();
+    minimapCtx.moveTo(pxm, pym - ph);
+    minimapCtx.lineTo(pxm - pr * 0.42, pym - ph * 0.15);
+    minimapCtx.lineTo(pxm + pr * 0.38, pym - ph * 0.15);
+    minimapCtx.closePath();
+    minimapCtx.fill();
+  }
+
+  // Dirt paths connecting villages & houses
+  minimapCtx.strokeStyle = 'rgba(204, 174, 118, 0.72)';
+  minimapCtx.lineWidth = 1.6;
+  minimapCtx.lineCap = 'round';
+  for (let p = 0; p < PATHS.length; p++) {
+    const pts = PATHS[p].points;
+    minimapCtx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const mx = 128 + pts[i].x * scale;
+      const my = 128 + pts[i].z * scale;
+      if (i === 0) minimapCtx.moveTo(mx, my); else minimapCtx.lineTo(mx, my);
+    }
+    minimapCtx.stroke();
+  }
 
   // Rivers descending from central lake
   minimapCtx.strokeStyle = '#38bdf8';
@@ -810,6 +856,17 @@ function drawMinimap(px, pz, yawRad) {
       if (i === 0) minimapCtx.moveTo(mx, my); else minimapCtx.lineTo(mx, my);
     }
     minimapCtx.stroke();
+  }
+
+  // Wooden river bridges
+  for (let i = 0; i < BRIDGES.length; i++) {
+    const b = BRIDGES[i];
+    minimapCtx.save();
+    minimapCtx.translate(128 + b.x * scale, 128 + b.z * scale);
+    minimapCtx.rotate(-b.rotY);
+    minimapCtx.fillStyle = '#92400e';
+    minimapCtx.fillRect(-3.6, -1.6, 7.2, 3.2);
+    minimapCtx.restore();
   }
 
   // Elevated central lake
@@ -1251,7 +1308,8 @@ function updatePlayer(dt) {
   else forwardVec.set(0, 0, -1);
   rightVec.crossVectors(forwardVec, upAxis).normalize();
 
-  const speed = MOVE_SPEED * (isUnderwater ? UNDERWATER_SPEED_MULT : 1.0);
+  const wadingRiver = !isUnderwater && isInRiver(playerRig.position.x, playerRig.position.z);
+  const speed = MOVE_SPEED * (isUnderwater ? UNDERWATER_SPEED_MULT : (wadingRiver ? 0.42 : 1.0));
   const forwardInput = -moveY;
   const strafeInput = moveX;
 
