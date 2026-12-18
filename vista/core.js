@@ -16,7 +16,7 @@ import {
   updateOcean,
   updateVolcanoPlume,
   updateUnderwater
-} from './terrain.js?v=0.28';
+} from './terrain.js?v=0.29';
 import {
   cottagePos,
   loadCottage,
@@ -25,7 +25,7 @@ import {
   updateCottageChest,
   setCottageInside,
   applyCottagePhysics
-} from './cottage.js?v=0.28';
+} from './cottage.js?v=0.29';
 
 // =========================================================================
 // WORLD CONFIGURATION
@@ -1324,14 +1324,14 @@ const vrBtn = document.getElementById('vr-btn');
 
 async function setupWebXRButton() {
   if (!('xr' in navigator)) {
-    vrBtn.textContent = 'WebXR Not Supported (Desktop Mode)';
+    vrBtn.textContent = 'View this page on a VR headset to play in VR';
     vrBtn.disabled = true;
     return;
   }
   try {
     const supported = await navigator.xr.isSessionSupported('immersive-vr');
     if (!supported) {
-      vrBtn.textContent = 'VR Headset Not Detected (Desktop Mode)';
+      vrBtn.textContent = 'View this page on a VR headset to play in VR';
       vrBtn.disabled = true;
       return;
     }
@@ -1395,7 +1395,7 @@ renderer.setAnimationLoop((now) => {
   updateSunAndMoon(dt, elapsedSec);
   updateOcean(elapsedSec, currentDayFactor);
   updateEmbers(dt, elapsedSec);
-  updateVolcanoPlume(dt, elapsedSec);
+  updateVolcanoPlume(dt, elapsedSec, currentDayFactor);
   updateUnderwater(dt, elapsedSec);
   updateCottageDoor(dt, playerRig);
   updateCottageChest(dt, playerRig);

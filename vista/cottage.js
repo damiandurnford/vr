@@ -260,8 +260,8 @@ function buildCottageInterior(scene, getTerrainHeight, cW, cD, cH, rotY, cottage
   const frontWinX = -inW * 0.345;
   const frontWinW = 0.92;
   const frontWinH = 1.24;
-  const winBottomY = floorY + 0.92;
-  const frontWinBottomY = floorY + 1.24;
+  const winBottomY = floorY + 1.225;
+  const frontWinBottomY = floorY + 1.545;
   const frontWinCenterY = frontWinBottomY + (frontWinH - frontWinW * 0.5) * 0.5;
 
   const frontWallShape = new THREE.Shape();

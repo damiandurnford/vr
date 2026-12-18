@@ -406,41 +406,163 @@ export function updateOcean(timeSec, dayFactor) {
 }
 
 // =========================================================================
-// VOLCANO LAVA POOL, LIGHT & RISING PLUME PARTICLES
+// VOLCANO LAVA POOL, LAVA STREAMS, NIGHT GLOW HALO & RISING PLUME PARTICLES
 // =========================================================================
-const lavaGeo = new THREE.CircleGeometry(VOLCANO.craterR * 0.72, 24);
+function createLavaTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#3b0b04';
+  ctx.fillRect(0, 0, 256, 256);
+
+  const grad = ctx.createRadialGradient(128, 128, 18, 128, 128, 124);
+  grad.addColorStop(0.0, '#fff2a6');
+  grad.addColorStop(0.38, '#ff7a14');
+  grad.addColorStop(0.75, '#d12604');
+  grad.addColorStop(1.0, '#4a0c04');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Dark cooled crust plates so molten cracks pop brightly
+  for (let i = 0; i < 42; i++) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    const rx = 8 + Math.random() * 24;
+    const ry = 5 + Math.random() * 14;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.random() * Math.PI);
+    ctx.fillStyle = 'rgba(32, 8, 4, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const lavaGeo = new THREE.CircleGeometry(VOLCANO.craterR * 0.80, 32);
 lavaGeo.rotateX(-Math.PI / 2);
-const lavaMat = new THREE.MeshBasicMaterial({ color: 0xff4d0a });
+const lavaMat = new THREE.MeshBasicMaterial({
+  map: createLavaTexture(),
+  color: 0xffaa66,
+  fog: false
+});
 const lavaPool = new THREE.Mesh(lavaGeo, lavaMat);
-lavaPool.position.set(VOLCANO.x, getTerrainHeight(VOLCANO.x, VOLCANO.z) + 2.2, VOLCANO.z);
+lavaPool.position.set(VOLCANO.x, getTerrainHeight(VOLCANO.x, VOLCANO.z) + 2.4, VOLCANO.z);
 
-const volcanoLight = new THREE.PointLight(0xff4500, 12.0, 120, 1.5);
-volcanoLight.position.set(VOLCANO.x, lavaPool.position.y + 6.0, VOLCANO.z);
+// Glowing atmospheric crater halo that lights up the sky at night
+function createGlowHaloTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(128, 128, 8, 128, 128, 128);
+  g.addColorStop(0.0, 'rgba(255, 195, 95, 0.95)');
+  g.addColorStop(0.28, 'rgba(255, 90, 20, 0.58)');
+  g.addColorStop(0.62, 'rgba(210, 38, 6, 0.22)');
+  g.addColorStop(1.0, 'rgba(120, 10, 0, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
-const PLUME_COUNT = 75;
+const volcanoHaloMat = new THREE.SpriteMaterial({
+  map: createGlowHaloTexture(),
+  transparent: true,
+  opacity: 0.72,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  fog: false
+});
+const volcanoHalo = new THREE.Sprite(volcanoHaloMat);
+volcanoHalo.position.set(VOLCANO.x, lavaPool.position.y + 18.0, VOLCANO.z);
+volcanoHalo.scale.set(VOLCANO.craterR * 5.2, VOLCANO.craterR * 4.2, 1);
+
+// Glowing lava streams hugging the volcano slopes down from the rim
+const lavaStreamsGroup = new THREE.Group();
+const lavaStreamMat = new THREE.MeshBasicMaterial({
+  color: 0xff5a12,
+  transparent: true,
+  opacity: 0.9,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+  fog: false
+});
+function buildLavaStreams() {
+  const streamAngles = [0.35, 1.48, 2.65, 3.92, 5.15];
+  const segs = 22;
+  for (let s = 0; s < streamAngles.length; s++) {
+    const baseAngle = streamAngles[s];
+    const startR = VOLCANO.craterR * 0.78;
+    const endR = VOLCANO.radius * (0.62 + (s % 2) * 0.14);
+    const positions = [];
+    const indices = [];
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const r = THREE.MathUtils.lerp(startR, endR, t);
+      const wiggle = Math.sin(t * 7.5 + s * 2.1) * (0.06 + t * 0.04);
+      const a = baseAngle + wiggle;
+      const cx = VOLCANO.x + Math.cos(a) * r;
+      const cz = VOLCANO.z + Math.sin(a) * r;
+      const w = (1.6 + Math.sin(t * Math.PI) * 1.9) * (1 - t * 0.35);
+      const px = -Math.sin(a) * w;
+      const pz = Math.cos(a) * w;
+      const yL = getTerrainHeight(cx - px, cz - pz) + 0.55;
+      const yR = getTerrainHeight(cx + px, cz + pz) + 0.55;
+      positions.push(cx - px, yL, cz - pz, cx + px, yR, cz + pz);
+      if (i < segs) {
+        const idx = i * 2;
+        indices.push(idx, idx + 1, idx + 3, idx, idx + 3, idx + 2);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    g.setIndex(indices);
+    lavaStreamsGroup.add(new THREE.Mesh(g, lavaStreamMat));
+  }
+}
+buildLavaStreams();
+
+const volcanoLight = new THREE.PointLight(0xff4e08, 35.0, 260, 1.35);
+volcanoLight.position.set(VOLCANO.x, lavaPool.position.y + 10.0, VOLCANO.z);
+
+const PLUME_COUNT = 130;
 const plumePositions = new Float32Array(PLUME_COUNT * 3);
 const plumeData = [];
 for (let i = 0; i < PLUME_COUNT; i++) {
   const ang = Math.random() * Math.PI * 2;
-  const rad = Math.random() * 8.0;
+  const rad = Math.random() * 9.5;
   const life = Math.random();
-  plumeData.push({ ang, rad, speed: 0.28 + Math.random() * 0.35, life });
+  plumeData.push({ ang, rad, speed: 0.22 + Math.random() * 0.36, life });
   plumePositions[i * 3] = VOLCANO.x + Math.cos(ang) * rad;
-  plumePositions[i * 3 + 1] = lavaPool.position.y + life * 45;
+  plumePositions[i * 3 + 1] = lavaPool.position.y + life * 72;
   plumePositions[i * 3 + 2] = VOLCANO.z + Math.sin(ang) * rad;
 }
 const plumeGeo = new THREE.BufferGeometry();
 plumeGeo.setAttribute('position', new THREE.BufferAttribute(plumePositions, 3));
 const plumeMat = new THREE.PointsMaterial({
-  color: 0xff7733,
-  size: 1.6,
+  color: 0xff8a2b,
+  size: 2.35,
   transparent: true,
-  opacity: 0.65,
-  depthWrite: false
+  opacity: 0.85,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  fog: false
 });
 const plumePoints = new THREE.Points(plumeGeo, plumeMat);
 
-export function updateVolcanoPlume(dt, elapsedSec) {
+export function updateVolcanoPlume(dt, elapsedSec, dayFactor = 1.0) {
+  const nightFactor = 1 - THREE.MathUtils.clamp(dayFactor, 0, 1);
+  const pulse = Math.sin(elapsedSec * 5.2) * 0.14 + Math.cos(elapsedSec * 11.7) * 0.08;
+
   const pos = plumeGeo.attributes.position;
   for (let i = 0; i < PLUME_COUNT; i++) {
     const p = plumeData[i];
@@ -448,19 +570,28 @@ export function updateVolcanoPlume(dt, elapsedSec) {
     if (p.life >= 1.0) {
       p.life = 0;
       p.ang = Math.random() * Math.PI * 2;
-      p.rad = Math.random() * 7.0;
+      p.rad = Math.random() * 8.5;
     }
-    const spread = p.rad + p.life * 16.0;
-    const a = p.ang + p.life * 1.4;
+    const spread = p.rad + p.life * 22.0;
+    const a = p.ang + p.life * 1.55;
     pos.setXYZ(
       i,
       VOLCANO.x + Math.cos(a) * spread,
-      lavaPool.position.y + 1.0 + p.life * 48.0,
+      lavaPool.position.y + 1.5 + p.life * 76.0,
       VOLCANO.z + Math.sin(a) * spread
     );
   }
   pos.needsUpdate = true;
-  volcanoLight.intensity = 10.0 + Math.sin(elapsedSec * 7.3) * 2.5 + Math.cos(elapsedSec * 13.1) * 1.5;
+
+  lavaPool.rotation.y += dt * 0.06;
+  lavaMat.color.setHex(0xff6b22).lerp(new THREE.Color(0xffe099), nightFactor * 0.55 + Math.max(0, pulse));
+  lavaStreamMat.opacity = THREE.MathUtils.lerp(0.35, 0.96, nightFactor) + pulse * 0.12;
+  lavaStreamMat.color.setHex(0xd93806).lerp(new THREE.Color(0xff9b33), nightFactor * 0.72 + pulse * 0.25);
+  volcanoHaloMat.opacity = THREE.MathUtils.lerp(0.18, 0.88, nightFactor) + pulse * 0.14;
+  const haloScale = 1 + pulse * 0.18 + nightFactor * 0.25;
+  volcanoHalo.scale.set(VOLCANO.craterR * 5.2 * haloScale, VOLCANO.craterR * 4.2 * haloScale, 1);
+  plumeMat.opacity = THREE.MathUtils.lerp(0.55, 0.95, nightFactor);
+  volcanoLight.intensity = THREE.MathUtils.lerp(14.0, 95.0, nightFactor) * (1 + pulse * 0.85);
 }
 
 // =========================================================================
@@ -717,6 +848,8 @@ export function initTerrain(targetScene) {
   buildGrassTufts();
   scene.add(oceanMesh);
   scene.add(lavaPool);
+  scene.add(lavaStreamsGroup);
+  scene.add(volcanoHalo);
   scene.add(volcanoLight);
   scene.add(plumePoints);
   buildUnderwaterWorld();
