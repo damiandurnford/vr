@@ -4,7 +4,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Vista VR — v0.34</title>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <title>Vista VR — v0.35</title>
   <style>
     * {
       box-sizing: border-box;
@@ -200,7 +203,7 @@
 
 <body>
   <div id="center-overlay">
-    <div id="title-pill">VISTA <span style="opacity:0.65">v0.34</span> • <span id="time-label">Day</span></div>
+    <div id="title-pill">VISTA <span style="opacity:0.65">v0.35</span> • <span id="time-label">Day</span></div>
     <div id="asset-status"></div>
     <div class="overlay-btns">
       <button id="vr-btn">Checking WebXR...</button>
@@ -217,15 +220,33 @@
     <canvas id="jump-2d" class="hud-circle" width="256" height="256"></canvas>
   </div>
 
-
   <script>
-    document.getElementById('refresh-btn').addEventListener('click', () => {
-      const url = new URL(window.location.href);
-      url.searchParams.set('r', Date.now().toString());
-      window.location.replace(url.toString());
+    const VISTA_VERSION = '0.35';
+    document.getElementById('refresh-btn').addEventListener('click', async () => {
+      const btn = document.getElementById('refresh-btn');
+      btn.textContent = 'Refreshing...';
+      btn.disabled = true;
+      const targets = [
+        './index.html',
+        `./javascript/core.js?v=${VISTA_VERSION}`,
+        `./javascript/terrain.js?v=${VISTA_VERSION}`,
+        `./javascript/cottage.js?v=${VISTA_VERSION}`
+      ];
+      try {
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+        await Promise.all(targets.map((t) => fetch(t, { cache: 'reload' }).catch(() => null)));
+      } finally {
+        const url = new URL(window.location.href);
+        url.searchParams.set('v', VISTA_VERSION);
+        url.searchParams.set('r', Date.now().toString());
+        window.location.replace(url.toString());
+      }
     });
   </script>
-  <script type="module" src="./javascript/core.js?v=0.30"></script>
+  <script type="module" src="./javascript/core.js?v=0.35"></script>
 </body>
 
 </html>

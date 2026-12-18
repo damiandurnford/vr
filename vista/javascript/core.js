@@ -25,7 +25,7 @@ import {
   updateOcean,
   updateVolcanoPlume,
   updateUnderwater
-} from './terrain.js?v=0.34';
+} from './terrain.js?v=0.35';
 import {
   cottagePos,
   loadCottage,
@@ -34,7 +34,7 @@ import {
   updateCottageChest,
   setCottageInside,
   applyCottagePhysics
-} from './cottage.js?v=0.34';
+} from './cottage.js?v=0.35';
 
 // =========================================================================
 // WORLD CONFIGURATION
