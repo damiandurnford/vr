@@ -136,7 +136,7 @@ export const HOUSES = [
   { id: 's5', name: 'Glacier Shrine House',region: 'snowy_village', quest: 'q_relic',    x: 4,   z: 194, rotY: 3.14, w: 5.8, d: 4.8, h: 3.4, style: 'snow', padY: 22.0 },
 
   // 5 Special Named Quest Houses
-  { id: 'q1', name: 'Waterfall Watch',    region: 'waterfall',      quest: 'q_waterfall_pearl', x: -232, z: 146, rotY: 0.9,  w: 4.8, d: 4.2, h: 3.0, style: 'harbour', padY: 6.2 },
+  { id: 'q1', name: 'Waterfall Watch',    region: 'waterfall',      quest: 'q_waterfall_pearl', x: -234, z: 174, rotY: 2.35, w: 4.8, d: 4.2, h: 3.0, style: 'harbour', padY: 4.2 },
   { id: 'q2', name: 'Lakeside Landing',   region: 'central_lake',   quest: 'q_lake_boat',       x: 112,  z: -136,rotY: -0.9, w: 5.0, d: 4.4, h: 3.1, style: 'town',    padY: 12.2 },
   { id: 'q3', name: "Ember's Rest",       region: 'volcano',        quest: 'q_obsidian',        x: -102, z: -124,rotY: 0.75, w: 5.0, d: 4.4, h: 3.1, style: 'volcano', padY: 15.2 },
   { id: 'q4', name: 'Frostpeak Lodge',    region: 'snow_mountains', quest: 'q_summit_bell',     x: 44,   z: 242, rotY: 3.0,  w: 5.6, d: 4.6, h: 3.3, style: 'snow',    padY: 42.0 },
@@ -164,7 +164,13 @@ export const PATHS = [
   { width: 4.4, points: [{ x: 246, z: -54 }, { x: 264, z: -28 }, { x: 238, z: 6 }, { x: 244, z: 46 }, { x: 278, z: 48 }] },
   // Hub -> West bridge -> Tree Village & Waterfall Watch
   { width: 4.6, points: [{ x: -6, z: 10 }, { x: -62, z: 22 }, { x: -126, z: 42 }, { x: -178, z: 22 }, { x: -214, z: -24 }, { x: -236, z: 10 }] },
-  { width: 4.2, points: [{ x: -196, z: 16 }, { x: -218, z: 82 }, { x: -232, z: 146 }] },
+  { width: 4.2, points: [{ x: -196, z: 16 }, { x: -218, z: 82 }, { x: -234, z: 174 }] },
+  // SW Estuary -> Waterfall -> Lake continuous riverside trail
+  { width: 4.6, points: [
+    { x: -286, z: 192 }, { x: -260, z: 180 }, { x: -234, z: 174 }, { x: -206, z: 148 },
+    { x: -182, z: 118 }, { x: -146, z: 80 },  { x: -108, z: 48 },  { x: -72, z: 22 },
+    { x: -52, z: -12 },  { x: -18, z: -20 },  { x: 18, z: -28 },   { x: 46, z: -50 }
+  ] },
   // Hub -> South Snowy Village & Frostpeak Lodge
   { width: 4.8, points: [{ x: 0, z: 12 }, { x: -6, z: 68 }, { x: -8, z: 124 }, { x: -16, z: 164 }, { x: 4, z: 194 }, { x: 44, z: 242 }] },
   // Hub -> Lakeside Landing (north-east along lake rim)
@@ -348,19 +354,37 @@ export function getTerrainHeight(x, z) {
   const waterEdgeR = cliffR + 28;
   const inlandH = getCountrysideHeight(x, z);
 
+  let h;
   if (dist <= innerDrop) {
-    return inlandH;
+    h = inlandH;
   } else if (dist < beachFootR) {
     const t = THREE.MathUtils.smoothstep(dist, innerDrop, beachFootR);
     const cliffNoise = Math.sin(theta * 36) * 0.55 + Math.cos(dist * 0.9) * 0.35;
-    return THREE.MathUtils.lerp(inlandH, 2.0, t) + cliffNoise * (1 - Math.abs(t * 2 - 1));
+    h = THREE.MathUtils.lerp(inlandH, 2.0, t) + cliffNoise * (1 - Math.abs(t * 2 - 1));
   } else if (dist < waterEdgeR) {
     const t = THREE.MathUtils.smoothstep(dist, beachFootR, waterEdgeR);
-    return THREE.MathUtils.lerp(2.0, SEA_LEVEL - 0.2, t);
+    h = THREE.MathUtils.lerp(2.0, SEA_LEVEL - 0.2, t);
   } else {
     const t = THREE.MathUtils.clamp((dist - waterEdgeR) / 28, 0, 1);
-    return THREE.MathUtils.lerp(SEA_LEVEL - 0.2, -6.5, t);
+    h = THREE.MathUtils.lerp(SEA_LEVEL - 0.2, -6.5, t);
   }
+
+  // Carve a real flaring SW estuary straight through the beach/coastline so the river meets the ocean openly
+  if (x < -170 && z > 85) {
+    const est = samplePolyline(x, z, RIVERS[1].points.slice(7));
+    const mouthT = THREE.MathUtils.smoothstep(dist, 225, 345);
+    const halfW = THREE.MathUtils.lerp(9.5, 28.0, mouthT);
+    const outerW = halfW + 18.0;
+    if (est.dist < outerW) {
+      const ct = 1 - THREE.MathUtils.smoothstep(est.dist, halfW * 0.35, outerW);
+      const targetY = est.dist < halfW ? SEA_LEVEL - 1.6 : SEA_LEVEL + 0.6;
+      if (h > targetY) {
+        h = THREE.MathUtils.lerp(h, targetY, ct * 0.96);
+      }
+    }
+  }
+
+  return h;
 }
 
 // =========================================================================
@@ -546,13 +570,17 @@ function buildFreshwaterAndWaterfalls() {
       const a = pts[i], b = pts[i + 1];
       const dx = b.x - a.x, dz = b.z - a.z;
       const segLen = Math.hypot(dx, dz) || 1;
-      const px = -dz / segLen * (rv.width * 0.92);
-      const pz = dx / segLen * (rv.width * 0.92);
       for (let s = 0; s < segsPerSpan; s++) {
         const t = s / segsPerSpan;
         const cx = THREE.MathUtils.lerp(a.x, b.x, t);
         const cz = THREE.MathUtils.lerp(a.z, b.z, t);
         const cy = THREE.MathUtils.lerp(a.y, b.y, t);
+        // Flare the SW river mouth wider into an estuary where it joins the ocean
+        const estFlare = (rv.name === 'west_waterfall_river' && i >= 7)
+          ? THREE.MathUtils.lerp(1.0, 2.0, THREE.MathUtils.clamp(((i - 7) + t) / (pts.length - 8), 0, 1))
+          : 1.0;
+        const px = -dz / segLen * (rv.width * 0.92 * estFlare);
+        const pz = dx / segLen * (rv.width * 0.92 * estFlare);
         const vCoord = (distAccum + segLen * t) * 0.045;
         positions.push(cx - px, cy, cz - pz, cx + px, cy, cz + pz);
         uvs.push(0, vCoord, 1, vCoord);
