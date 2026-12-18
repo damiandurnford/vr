@@ -145,10 +145,10 @@ export const HOUSES = [
 
 // Wooden bridges spanning the bendy rivers wherever paths cross them
 export const BRIDGES = [
-  { x: -24,  z: -36, width: 5.6, length: 24, rotY: 1.32, baseY: 9.8 }, // Hub <-> North Walled Town & Lake
-  { x: 150,  z: -10, width: 5.6, length: 24, rotY: 0.12, baseY: 8.4 }, // Hub <-> East Harbour Village
-  { x: -126, z: 42,  width: 5.2, length: 22, rotY: 0.65, baseY: 8.6 }, // Hub <-> West Tree Village / Waterfall
-  { x: 238,  z: 6,   width: 5.4, length: 24, rotY: 1.28, baseY: 3.2 }  // Harbour village north <-> south bridge
+  { x: -24,  z: -36, width: 5.6, length: 26, rotY: 1.856, baseY: 9.8 }, // Hub <-> North Walled Town & Lake
+  { x: 150,  z: -10, width: 5.6, length: 26, rotY: 0.330, baseY: 8.4 }, // Hub <-> East Harbour Village
+  { x: -126, z: 42,  width: 5.2, length: 26, rotY: 2.189, baseY: 8.6 }, // Hub <-> West Tree Village / Waterfall
+  { x: 238,  z: 6,   width: 5.4, length: 26, rotY: 1.654, baseY: 3.2 }  // Harbour village north <-> south bridge
 ];
 
 // Dirt path network linking the hero cottage hub across all bridges to towns & houses
@@ -316,18 +316,18 @@ export function getCountrysideHeight(x, z) {
     }
   }
 
-  // Riverbeds + GUARANTEED higher banks on BOTH sides so you can never walk under a river!
+  // Riverbeds + GUARANTEED higher banks on BOTH sides with gentle climb-out slope
   const rInfo = sampleRiver(x, z);
-  const chanHalf = rInfo.width * 0.56;
-  const bankOuter = rInfo.width * 1.95;
+  const chanHalf = rInfo.width * 0.48;
+  const bankOuter = rInfo.width * 2.25;
   if (rInfo.dist < bankOuter && ld > CENTRAL_LAKE.r * 0.65 && vDist > VOLCANO.craterR * 1.4) {
-    if (rInfo.dist < chanHalf * 1.15) {
+    if (rInfo.dist < chanHalf * 1.1) {
       // Deep channel bed strictly below water surface
-      const ct = 1 - THREE.MathUtils.smoothstep(rInfo.dist, chanHalf * 0.25, chanHalf * 1.15);
-      h = THREE.MathUtils.lerp(h, rInfo.waterY - 1.35, ct * 0.98);
+      const ct = 1 - THREE.MathUtils.smoothstep(rInfo.dist, chanHalf * 0.2, chanHalf * 1.1);
+      h = THREE.MathUtils.lerp(h, rInfo.waterY - 1.25, ct * 0.98);
     } else {
       // Ensure BOTH banks are strictly higher than the river water level!
-      const bt = 1 - THREE.MathUtils.smoothstep(rInfo.dist, chanHalf * 1.15, bankOuter);
+      const bt = 1 - THREE.MathUtils.smoothstep(rInfo.dist, chanHalf * 1.1, bankOuter);
       const minBankY = rInfo.waterY + 1.15;
       if (h < minBankY) {
         h = THREE.MathUtils.lerp(h, minBankY, bt * 0.95);
@@ -546,8 +546,8 @@ function buildFreshwaterAndWaterfalls() {
       const a = pts[i], b = pts[i + 1];
       const dx = b.x - a.x, dz = b.z - a.z;
       const segLen = Math.hypot(dx, dz) || 1;
-      const px = -dz / segLen * (rv.width * 0.62);
-      const pz = dx / segLen * (rv.width * 0.62);
+      const px = -dz / segLen * (rv.width * 0.92);
+      const pz = dx / segLen * (rv.width * 0.92);
       for (let s = 0; s < segsPerSpan; s++) {
         const t = s / segsPerSpan;
         const cx = THREE.MathUtils.lerp(a.x, b.x, t);
@@ -566,7 +566,7 @@ function buildFreshwaterAndWaterfalls() {
     const last = pts[pts.length - 1];
     const prev = pts[pts.length - 2];
     const ldx = last.x - prev.x, ldz = last.z - prev.z, llen = Math.hypot(ldx, ldz) || 1;
-    const lpx = -ldz / llen * (rv.width * 0.62), lpz = ldx / llen * (rv.width * 0.62);
+    const lpx = -ldz / llen * (rv.width * 0.92), lpz = ldx / llen * (rv.width * 0.92);
     positions.push(last.x - lpx, last.y, last.z - lpz, last.x + lpx, last.y, last.z + lpz);
     uvs.push(0, distAccum * 0.045, 1, distAccum * 0.045);
     indices.push(vCount - 2, vCount - 1, vCount + 1, vCount - 2, vCount + 1, vCount);

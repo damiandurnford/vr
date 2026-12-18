@@ -25,7 +25,7 @@ import {
   updateOcean,
   updateVolcanoPlume,
   updateUnderwater
-} from './terrain.js?v=0.35';
+} from './terrain.js?v=0.36';
 import {
   cottagePos,
   loadCottage,
@@ -34,7 +34,7 @@ import {
   updateCottageChest,
   setCottageInside,
   applyCottagePhysics
-} from './cottage.js?v=0.35';
+} from './cottage.js?v=0.36';
 
 // =========================================================================
 // WORLD CONFIGURATION
@@ -1327,7 +1327,7 @@ function updatePlayer(dt) {
     const nextH = Math.max(getTerrainHeight(nextX, nextZ), getBridgeDeckY(nextX, nextZ));
     // Block uphill movement on slopes steeper than 45 degrees (rise / run > 1.0)
     const uphillSlope = stepDist > 1e-4 ? (nextH - currH) / stepDist : 0;
-    if (uphillSlope <= 1.0 || isUnderwater) {
+    if (uphillSlope <= 1.0 || isUnderwater || wadingRiver) {
       playerRig.position.x = nextX;
       playerRig.position.z = nextZ;
     }
