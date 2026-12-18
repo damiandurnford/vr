@@ -7,7 +7,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <title>Vista VR — v0.46</title>
+  <title>Vista VR — v0.48</title>
   <style>
     * {
       box-sizing: border-box;
@@ -162,6 +162,7 @@
     }
 
     #seated-btn,
+    #pause-btn,
     #refresh-btn {
       pointer-events: auto;
       background: rgba(15, 23, 42, 0.82);
@@ -176,10 +177,40 @@
       transition: background 0.15s ease, border-color 0.15s ease;
     }
 
-    #seated-btn.active {
+    #seated-btn.active,
+    #pause-btn.active {
       background: rgba(14, 116, 144, 0.88);
       border-color: #38bdf8;
       color: #fff;
+    }
+
+    #pause-btn.active {
+      background: rgba(180, 83, 9, 0.90);
+      border-color: #fbbf24;
+    }
+
+    #pause-banner {
+      display: none;
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 30;
+      pointer-events: none;
+      background: rgba(10, 16, 28, 0.82);
+      border: 2px solid rgba(251, 191, 36, 0.75);
+      color: #fef3c7;
+      padding: 14px 32px;
+      border-radius: 999px;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    #pause-banner.visible {
+      display: block;
     }
 
     #controls-hint {
@@ -202,15 +233,17 @@
 </head>
 
 <body>
+  <div id="pause-banner">PAUSED — Press P to resume</div>
   <div id="center-overlay">
-    <div id="title-pill">VISTA <span style="opacity:0.65">v0.46</span> • <span id="time-label">Day</span></div>
+    <div id="title-pill">VISTA <span style="opacity:0.65">v0.48</span> • <span id="time-label">Day</span></div>
     <div id="asset-status"></div>
     <div class="overlay-btns">
       <button id="vr-btn">Checking WebXR...</button>
       <button id="seated-btn">Standing (C)</button>
+      <button id="pause-btn">Pause (P)</button>
       <button id="refresh-btn" title="Force reload latest files">Refresh</button>
     </div>
-    <div id="controls-hint">Desktop: Click to look • WASD move • Shift sprint • Q/E 15° turn • Space jump/swim • C seated</div>
+    <div id="controls-hint">Desktop: Click to look • WASD move • Shift sprint • Q/E 15° turn • Space jump/swim • C seated • P pause</div>
   </div>
 
   <div id="hud-2d">
@@ -221,7 +254,7 @@
   </div>
 
   <script>
-    const VISTA_VERSION = '0.46';
+    const VISTA_VERSION = '0.48';
     document.getElementById('refresh-btn').addEventListener('click', async () => {
       const btn = document.getElementById('refresh-btn');
       btn.textContent = 'Refreshing...';
@@ -231,7 +264,8 @@
         `./javascript/core.js?v=${VISTA_VERSION}`,
         `./javascript/terrain.js?v=${VISTA_VERSION}`,
         `./javascript/cottage.js?v=${VISTA_VERSION}`,
-        `./javascript/houses.js?v=${VISTA_VERSION}`
+        `./javascript/houses.js?v=${VISTA_VERSION}`,
+        `./javascript/lighthouse.js?v=${VISTA_VERSION}`
       ];
       try {
         if ('caches' in window) {
@@ -247,7 +281,7 @@
       }
     });
   </script>
-  <script type="module" src="./javascript/core.js?v=0.46"></script>
+  <script type="module" src="./javascript/core.js?v=0.48"></script>
 </body>
 
 </html>

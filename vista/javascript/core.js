@@ -25,7 +25,7 @@ import {
   updateOcean,
   updateVolcanoPlume,
   updateUnderwater
-} from './terrain.js?v=0.46';
+} from './terrain.js?v=0.48';
 import {
   cottagePos,
   loadCottage,
@@ -34,8 +34,9 @@ import {
   updateCottageChest,
   setCottageInside,
   applyCottagePhysics
-} from './cottage.js?v=0.46';
-import { updateHouseDoors, applyHousesPhysics } from './houses.js?v=0.46';
+} from './cottage.js?v=0.48';
+import { updateHouseDoors, applyHousesPhysics } from './houses.js?v=0.48';
+import { updateLighthouse, applyLighthousePhysics } from './lighthouse.js?v=0.48';
 
 // =========================================================================
 // WORLD CONFIGURATION
@@ -1078,6 +1079,24 @@ let jumpFlash = 0;
 let isSeated = false;
 let isUnderwater = false;
 
+let isPaused = false;
+const pauseBtn = document.getElementById('pause-btn');
+const pauseBanner = document.getElementById('pause-banner');
+function setPaused(val) {
+  isPaused = val;
+  if (isPaused) {
+    document.exitPointerLock?.();
+  }
+  if (pauseBtn) {
+    pauseBtn.textContent = isPaused ? 'Resume (P)' : 'Pause (P)';
+    pauseBtn.classList.toggle('active', isPaused);
+  }
+  if (pauseBanner) {
+    pauseBanner.classList.toggle('visible', isPaused);
+  }
+}
+pauseBtn?.addEventListener('click', () => setPaused(!isPaused));
+
 const seatedBtn = document.getElementById('seated-btn');
 function setSeatedMode(val) {
   isSeated = val;
@@ -1104,8 +1123,9 @@ playerRig.position.set(0, getTerrainHeight(0, 6.0), 6.0);
 const keys = {};
 window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
+  if (e.code === 'KeyP' && !e.repeat) setPaused(!isPaused);
   if (e.code === 'KeyC' && !e.repeat) setSeatedMode(!isSeated);
-  if (!renderer.xr.isPresenting) {
+  if (!renderer.xr.isPresenting && !isPaused) {
     if (e.code === 'KeyQ') playerRig.rotation.y += SNAP_TURN_RAD;
     if (e.code === 'KeyE') playerRig.rotation.y -= SNAP_TURN_RAD;
   }
@@ -1403,6 +1423,7 @@ function updatePlayer(dt) {
 
   walkY = applyCottagePhysics(playerRig, getTerrainHeight, PLAYER_RADIUS, vrSeatedOffset, walkY);
   walkY = applyHousesPhysics(playerRig, PLAYER_RADIUS, vrSeatedOffset, walkY);
+  walkY = applyLighthousePhysics(playerRig, PLAYER_RADIUS, vrSeatedOffset, walkY);
 
   const groundY = walkY + vrSeatedOffset;
 
@@ -1537,21 +1558,25 @@ let elapsedSec = 0;
 renderer.setAnimationLoop((now) => {
   const dt = Math.min((now - lastTime) / 1000, 0.05);
   lastTime = now;
-  elapsedSec += dt;
 
-  for (let i = 0; i < mixers.length; i++) {
-    mixers[i].update(dt);
+  if (!isPaused) {
+    elapsedSec += dt;
+
+    for (let i = 0; i < mixers.length; i++) {
+      mixers[i].update(dt);
+    }
+
+    updateSunAndMoon(dt, elapsedSec);
+    updateOcean(elapsedSec, currentDayFactor);
+    updateEmbers(dt, elapsedSec);
+    updateVolcanoPlume(dt, elapsedSec, currentDayFactor);
+    updateUnderwater(dt, elapsedSec);
+    updateCottageDoor(dt, playerRig);
+    updateHouseDoors(dt, playerRig);
+    updateLighthouse(dt, playerRig, currentDayFactor);
+    updateCottageChest(dt, playerRig);
+    updatePlayer(dt);
   }
-
-  updateSunAndMoon(dt, elapsedSec);
-  updateOcean(elapsedSec, currentDayFactor);
-  updateEmbers(dt, elapsedSec);
-  updateVolcanoPlume(dt, elapsedSec, currentDayFactor);
-  updateUnderwater(dt, elapsedSec);
-  updateCottageDoor(dt, playerRig);
-  updateHouseDoors(dt, playerRig);
-  updateCottageChest(dt, playerRig);
-  updatePlayer(dt);
 
   renderer.render(scene, camera);
 });

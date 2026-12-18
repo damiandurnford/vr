@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { buildDecorativeHouses } from './houses.js?v=0.46';
+import { buildDecorativeHouses } from './houses.js?v=0.48';
+import { buildLighthouse, getLighthouseApronY } from './lighthouse.js?v=0.48';
 
 export const WORLD_RADIUS = 500;          // 500m Island Radius
 export const SEA_LEVEL = 0;               // Ocean level (zero tide)
@@ -241,9 +242,12 @@ const HARBOUR_FINGERS = [
   { x: 300, z: 56,  len: 18, w: 3.6, rot: -0.34 },
   { x: 328, z: 58,  len: 16, w: 3.6, rot: -0.10 }
 ];
-const HARBOUR_DECK_Y = 2.60; // Unified dead-level height for ALL harbour walls, cobblestone quay plaza, breakwaters & jetties
+const HARBOUR_DECK_Y = 2.60;  // Cobblestone market quay plaza (highest tier)
+const LH_APRON_Y = 2.54;      // Circular lighthouse harbour-wall walkway (slightly proud of northHook)
+const HARBOUR_WALL_Y = 2.52;  // Side breakwater arms & outer hooks (slightly lower than cobbled street to stop flashing)
+const HARBOUR_JETTY_Y = 2.44; // Central timber jetty & finger jetties (slightly lower than harbour walls to stop flashing)
 
-// Flat walkable height for all 5 arched wooden bridges + entire E-shaped East Harbour (dead-level at HARBOUR_DECK_Y)
+// Flat walkable height for all 5 arched wooden bridges + stepped E-shaped East Harbour
 export function getBridgeDeckY(x, z) {
   let deckY = -Infinity;
 
@@ -266,18 +270,22 @@ export function getBridgeDeckY(x, z) {
     if (z >= 16.6 && z <= 69.5) deckY = Math.max(deckY, HARBOUR_DECK_Y);
   }
 
-  // Central walkable timber jetty (anchored inland at x=258)
+  // Central walkable timber jetty (anchored inland at x=258, stepped slightly below quay/walls)
   if (x >= 257.8 && x <= 358.4 && Math.abs(z - 12) <= 4.35) {
-    deckY = Math.max(deckY, HARBOUR_DECK_Y);
+    deckY = Math.max(deckY, HARBOUR_JETTY_Y);
   }
 
-  // North & south stone breakwater arms + outer hooks (all dead-level at HARBOUR_DECK_Y)
-  if (x >= 273.6 && x <= 370.8 && Math.abs(z + 44) <= 4.1) deckY = Math.max(deckY, HARBOUR_DECK_Y);
-  if (x >= 273.6 && x <= 370.8 && Math.abs(z - 68) <= 4.1) deckY = Math.max(deckY, HARBOUR_DECK_Y);
-  if (x >= 363.2 && x <= 371.8 && z >= -45.5 && z <= -16.6) deckY = Math.max(deckY, HARBOUR_DECK_Y);
-  if (x >= 363.2 && x <= 371.8 && z >= 40.6 && z <= 69.5) deckY = Math.max(deckY, HARBOUR_DECK_Y);
+  // North & south stone breakwater arms + outer hooks (stepped slightly below cobbled quay)
+  if (x >= 273.6 && x <= 370.8 && Math.abs(z + 44) <= 4.1) deckY = Math.max(deckY, HARBOUR_WALL_Y);
+  if (x >= 273.6 && x <= 370.8 && Math.abs(z - 68) <= 4.1) deckY = Math.max(deckY, HARBOUR_WALL_Y);
+  if (x >= 363.2 && x <= 371.8 && z >= -45.5 && z <= -16.6) deckY = Math.max(deckY, HARBOUR_WALL_Y);
+  if (x >= 363.2 && x <= 371.8 && z >= 40.6 && z <= 69.5) deckY = Math.max(deckY, HARBOUR_WALL_Y);
 
-  // Angled timber finger jetties (all dead-level at HARBOUR_DECK_Y)
+  // Circular lighthouse harbour-wall walkway
+  const lhApronY = getLighthouseApronY(x, z);
+  if (lhApronY > -100) deckY = Math.max(deckY, lhApronY);
+
+  // Angled timber finger jetties (stepped slightly below harbour walls)
   for (let i = 0; i < HARBOUR_FINGERS.length; i++) {
     const f = HARBOUR_FINGERS[i];
     const dx = x - f.x, dz = z - f.z;
@@ -285,7 +293,7 @@ export function getBridgeDeckY(x, z) {
     const lx = dx * c - dz * s;
     const lz = dx * s + dz * c;
     if (Math.abs(lx) <= f.w * 0.55 && Math.abs(lz) <= f.len * 0.53) {
-      deckY = Math.max(deckY, HARBOUR_DECK_Y);
+      deckY = Math.max(deckY, HARBOUR_JETTY_Y);
     }
   }
 
@@ -462,12 +470,12 @@ export function getTerrainHeight(x, z) {
     }
   }
 
-  // Carve an open channel straight through the beach/coastline so the E-shaped East Harbour opens into the ocean
-  if (x > 278.5 && z > -56 && z < 80) {
-    const channelHalfZ = THREE.MathUtils.lerp(56, 44, THREE.MathUtils.smoothstep(x, 345, 420));
+  // Carve an open channel straight through the beach/coastline strictly INSIDE the E-shaped East Harbour walls
+  if (x > 278.5 && z > -44 && z < 68) {
+    const channelHalfZ = THREE.MathUtils.lerp(50, 40, THREE.MathUtils.smoothstep(x, 345, 420));
     const dz = Math.abs(z - 12);
-    if (dz < channelHalfZ + 14) {
-      const sideT = 1 - THREE.MathUtils.smoothstep(dz, channelHalfZ - 4, channelHalfZ + 14);
+    if (dz < channelHalfZ + 4) {
+      const sideT = 1 - THREE.MathUtils.smoothstep(dz, channelHalfZ - 4, channelHalfZ + 4);
       const eastT = THREE.MathUtils.smoothstep(x, 278.5, 287.0);
       const targetY = SEA_LEVEL - 3.6;
       if (h > targetY) {
@@ -497,6 +505,21 @@ export function getTerrainHeight(x, z) {
           h = THREE.MathUtils.lerp(h, tuckedY, sinkT * gapFade * endFade);
         }
       }
+    }
+  }
+
+  // Outer flank grass fills so the shoreline meets the outside of both north & south breakwater arms levelly (no ditch)
+  if (x >= 266 && x <= 372) {
+    const flankX = Math.min(
+      THREE.MathUtils.smoothstep(x, 266, 276),
+      1 - THREE.MathUtils.smoothstep(x, 362, 372)
+    );
+    if (z >= 71.0 && z <= 90.0) {
+      const flankZ = 1 - THREE.MathUtils.smoothstep(z, 71.5, 90.0);
+      h = THREE.MathUtils.lerp(h, HARBOUR_DECK_Y - 0.05, flankX * flankZ);
+    } else if (z <= -47.0 && z >= -66.0) {
+      const flankZ = 1 - THREE.MathUtils.smoothstep(-z, 47.5, 66.0);
+      h = THREE.MathUtils.lerp(h, HARBOUR_DECK_Y - 0.05, flankX * flankZ);
     }
   }
 
@@ -846,11 +869,15 @@ function buildBridgesAndHarbour() {
   const barrelMat = new THREE.MeshStandardMaterial({ color: 0x6f4827, roughness: 0.90, flatShading: true });
 
   const Y_TOP = HARBOUR_DECK_Y;
-  const WALL_H = 6.2; // Extends from y = -3.6 up to exactly Y_TOP (2.60)
-  const WALL_MID_Y = Y_TOP - WALL_H * 0.5;
+  const WALL_TOP = HARBOUR_WALL_Y;
+  const JETTY_TOP = HARBOUR_JETTY_Y;
+  const WALL_H = 5.96; // Extends from y = -3.60 up to Y_TOP - 0.24 (strictly below top cap slabs to kill ALL z-fighting!)
+  const WALL_MID_Y = (Y_TOP - 0.24) - WALL_H * 0.5;
+  const SIDE_WALL_H = (WALL_TOP - 0.24) - (-3.60);
+  const SIDE_WALL_MID_Y = (WALL_TOP - 0.24) - SIDE_WALL_H * 0.5;
 
   // Solid cobblestone quay plaza aprons (north & south halves, x = 258..280, top EXACTLY y = 2.60)
-  // Deep solid stone skirts eliminate ocean gaps & z-fighting against terrain
+  // Support block ends 0.24m below top slab so zero co-planar faces can flash/z-fight
   for (const [cz, len] of [[-19, 52], [43, 52]]) {
     const quayBlock = new THREE.Mesh(new THREE.BoxGeometry(22.0, WALL_H, len), quayWallMat);
     quayBlock.position.set(269.0, WALL_MID_Y, cz);
@@ -858,87 +885,73 @@ function buildBridgesAndHarbour() {
     const quaySurface = new THREE.Mesh(new THREE.BoxGeometry(22.0, 0.24, len), quayDeckMat);
     quaySurface.position.set(269.0, Y_TOP - 0.12, cz);
     scene.add(quaySurface);
-    // Raised bevel coping strip right along the water-facing edge
-    const coping = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.36, len + 0.4), quayCapMat);
-    coping.position.set(279.6, Y_TOP - 0.10, cz);
+    // Raised bevel coping strip right along the water-facing edge (+0.08m lip, zero co-planar z-fighting)
+    const coping = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.32, len + 0.4), quayCapMat);
+    coping.position.set(279.6, Y_TOP - 0.08, cz);
     scene.add(coping);
   }
 
-  // North stone breakwater arm (top EXACTLY y = 2.60) + hook south
-  const northArm = new THREE.Mesh(new THREE.BoxGeometry(96, WALL_H, 7.6), quayWallMat);
-  northArm.position.set(322, WALL_MID_Y, -44);
+  // North stone breakwater arm (top y = HARBOUR_WALL_Y, slightly lower than cobbled quay to stop flashing) + hook south
+  const northArm = new THREE.Mesh(new THREE.BoxGeometry(96, SIDE_WALL_H, 7.6), quayWallMat);
+  northArm.position.set(322, SIDE_WALL_MID_Y, -44);
   scene.add(northArm);
-  const northArmTop = new THREE.Mesh(new THREE.BoxGeometry(96.4, 0.26, 8.2), quayCapMat);
-  northArmTop.position.set(322, Y_TOP - 0.13, -44);
+  const northArmTop = new THREE.Mesh(new THREE.BoxGeometry(96.4, 0.24, 8.2), quayCapMat);
+  northArmTop.position.set(322, WALL_TOP - 0.12, -44);
   scene.add(northArmTop);
-  const northHook = new THREE.Mesh(new THREE.BoxGeometry(7.8, WALL_H, 28), quayWallMat);
-  northHook.position.set(367.5, WALL_MID_Y, -31);
+  const northHook = new THREE.Mesh(new THREE.BoxGeometry(7.8, SIDE_WALL_H, 28), quayWallMat);
+  northHook.position.set(367.5, SIDE_WALL_MID_Y, -31);
   scene.add(northHook);
-  const northHookTop = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.26, 28.4), quayCapMat);
-  northHookTop.position.set(367.5, Y_TOP - 0.13, -31);
+  const northHookTop = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.24, 28.4), quayCapMat);
+  northHookTop.position.set(367.5, WALL_TOP - 0.12, -31);
   scene.add(northHookTop);
 
-  // South stone breakwater arm (top EXACTLY y = 2.60) + hook north
-  const southArm = new THREE.Mesh(new THREE.BoxGeometry(96, WALL_H, 7.6), quayWallMat);
-  southArm.position.set(322, WALL_MID_Y, 68);
+  // South stone breakwater arm (top y = HARBOUR_WALL_Y, slightly lower than cobbled quay to stop flashing) + hook north
+  const southArm = new THREE.Mesh(new THREE.BoxGeometry(96, SIDE_WALL_H, 7.6), quayWallMat);
+  southArm.position.set(322, SIDE_WALL_MID_Y, 68);
   scene.add(southArm);
-  const southArmTop = new THREE.Mesh(new THREE.BoxGeometry(96.4, 0.26, 8.2), quayCapMat);
-  southArmTop.position.set(322, Y_TOP - 0.13, 68);
+  const southArmTop = new THREE.Mesh(new THREE.BoxGeometry(96.4, 0.24, 8.2), quayCapMat);
+  southArmTop.position.set(322, WALL_TOP - 0.12, 68);
   scene.add(southArmTop);
-  const southHook = new THREE.Mesh(new THREE.BoxGeometry(7.8, WALL_H, 28), quayWallMat);
-  southHook.position.set(367.5, WALL_MID_Y, 55);
+  const southHook = new THREE.Mesh(new THREE.BoxGeometry(7.8, SIDE_WALL_H, 28), quayWallMat);
+  southHook.position.set(367.5, SIDE_WALL_MID_Y, 55);
   scene.add(southHook);
-  const southHookTop = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.26, 28.4), quayCapMat);
-  southHookTop.position.set(367.5, Y_TOP - 0.13, 55);
+  const southHookTop = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.24, 28.4), quayCapMat);
+  southHookTop.position.set(367.5, WALL_TOP - 0.12, 55);
   scene.add(southHookTop);
 
-  // Coastal Lighthouse on the North Harbour Pierhead (367.5, -18.5)
-  const lh = new THREE.Group();
-  lh.position.set(367.5, Y_TOP, -18.5);
-  const lhPlinth = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.6, 1.4, 8), quayCapMat);
-  lhPlinth.position.y = 0.7; lh.add(lhPlinth);
-  const lhTower = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.9, 10.5, 8), creamStoneMat);
-  lhTower.position.y = 6.6; lh.add(lhTower);
-  const lhBand = new THREE.Mesh(new THREE.CylinderGeometry(2.25, 2.55, 1.8, 8), trimRedMat);
-  lhBand.position.y = 7.4; lh.add(lhBand);
-  const lhGallery = new THREE.Mesh(new THREE.CylinderGeometry(2.55, 2.15, 0.65, 8), slateCapMat);
-  lhGallery.position.y = 12.1; lh.add(lhGallery);
-  const lhGlass = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.45, 2.2, 8), harbourLanternMat);
-  lhGlass.position.y = 13.5; lh.add(lhGlass);
-  const lhRoof = new THREE.Mesh(new THREE.ConeGeometry(2.2, 2.6, 8), slateCapMat);
-  lhRoof.position.y = 15.8; lh.add(lhRoof);
-  scene.add(lh);
+  // Triple-size walkable Coastal Lighthouse with harbour-wall walkway, circular door, spiral stairs & spinning beacon
+  buildLighthouse(scene, LH_APRON_Y);
 
   // Matching compact stone lantern beacon on the South Harbour Pierhead (367.5, 42.5)
   const sBeacon = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.1, 1.6, 8), quayCapMat);
-  sBeacon.position.set(367.5, Y_TOP + 0.8, 42.5); scene.add(sBeacon);
+  sBeacon.position.set(367.5, WALL_TOP + 0.8, 42.5); scene.add(sBeacon);
   const sPole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 3.8, 6), ironMat);
-  sPole.position.set(367.5, Y_TOP + 3.5, 42.5); scene.add(sPole);
+  sPole.position.set(367.5, WALL_TOP + 3.5, 42.5); scene.add(sPole);
   const sGlow = new THREE.Mesh(new THREE.SphereGeometry(0.68, 8, 8), harbourLanternMat);
-  sGlow.position.set(367.5, Y_TOP + 5.7, 42.5); scene.add(sGlow);
+  sGlow.position.set(367.5, WALL_TOP + 5.7, 42.5); scene.add(sGlow);
 
-  // Wide central walkable timber Jetty (middle bar of the E) — DEAD-LEVEL at Y_TOP (2.60)
+  // Wide central walkable timber Jetty (middle bar of the E) — stepped slightly below harbour walls (JETTY_TOP = 2.44)
   const centerPier = new THREE.Mesh(new THREE.BoxGeometry(100, 0.56, 8.2), timberDeckMat);
-  centerPier.position.set(308, Y_TOP - 0.28, 12);
+  centerPier.position.set(308, JETTY_TOP - 0.28, 12);
   scene.add(centerPier);
   // Support pilings extending deep into the harbour bed along both sides of the jetty
   for (let px = 278; px <= 354; px += 12) {
     for (const pz of [8.1, 15.9]) {
       const pile = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 6.8, 8), postMat);
-      pile.position.set(px, Y_TOP - 3.3, pz);
+      pile.position.set(px, JETTY_TOP - 3.3, pz);
       scene.add(pile);
       // Rope cap collar right at deck level
       const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.55, 8), ironMat);
-      cap.position.set(px, Y_TOP + 0.28, pz);
+      cap.position.set(px, JETTY_TOP + 0.28, pz);
       scene.add(cap);
     }
   }
 
-  // Angled timber finger jetties — ALL DEAD-LEVEL at Y_TOP (2.60) with pilings
+  // Angled timber finger jetties — ALL stepped slightly below harbour walls (JETTY_TOP = 2.44) with pilings
   for (let i = 0; i < HARBOUR_FINGERS.length; i++) {
     const f = HARBOUR_FINGERS[i];
     const fg = new THREE.Group();
-    fg.position.set(f.x, Y_TOP, f.z);
+    fg.position.set(f.x, JETTY_TOP, f.z);
     fg.rotation.y = f.rot;
     const fj = new THREE.Mesh(new THREE.BoxGeometry(f.w, 0.48, f.len), timberDeckMat);
     fj.position.y = -0.24;
