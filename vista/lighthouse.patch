@@ -1,0 +1,58 @@
+diff --git a/vista/javascript/lighthouse.js b/vista/javascript/lighthouse.js
+--- a/vista/javascript/lighthouse.js
++++ b/vista/javascript/lighthouse.js
+@@
+-  // 6. Top Glass Lantern Room & Conical Slate Roof
++  // 6. Open lantern room & Conical Slate Roof
+   const lanternH = 6.2;
+   const lanternR = 3.55;
+-  const glassRoom = new THREE.Mesh(new THREE.CylinderGeometry(lanternR, lanternR, lanternH, 16), glassMat);
+-  glassRoom.position.y = galleryY + lanternH * 0.5;
+-  group.add(glassRoom);
+-
+-  for (let i = 0; i < 8; i++) {
+-    const a = (i / 8) * Math.PI * 2;
+-    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.18, lanternH, 0.18), ironMat);
+-    mullion.position.set(Math.cos(a) * lanternR, galleryY + lanternH * 0.5, Math.sin(a) * lanternR);
+-    group.add(mullion);
+-  }
++
++  // Guardrail around the inner edge of the top gallery.
++  // Leave an opening aligned with the final spiral-stair step.
++  const innerRailR = 3.82;
++  const innerRailGap = 0.52;
++  const innerRailCount = 24;
++  const innerRailPosts = [];
++
++  for (let i = 0; i < innerRailCount; i++) {
++    const a = (i / innerRailCount) * Math.PI * 2;
++    if (Math.abs(wrapAngleDiff(a, GALLERY_DOOR_ANG)) < innerRailGap) continue;
++
++    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 1.34, 6), ironMat);
++    post.position.set(Math.cos(a) * innerRailR, galleryY + 0.67, Math.sin(a) * innerRailR);
++    group.add(post);
++    innerRailPosts.push(a);
++  }
++
++  // Two horizontal rails connect the posts, with the stair-exit gap left open.
++  for (let i = 0; i < innerRailPosts.length; i++) {
++    const a1 = innerRailPosts[i];
++    const a2 = innerRailPosts[(i + 1) % innerRailPosts.length];
++    const midA = a1 + wrapAngleDiff(a2, a1) * 0.5;
++    if (Math.abs(wrapAngleDiff(midA, GALLERY_DOOR_ANG)) < innerRailGap) continue;
++
++    const p1 = new THREE.Vector3(Math.cos(a1) * innerRailR, 0, Math.sin(a1) * innerRailR);
++    const p2 = new THREE.Vector3(Math.cos(a2) * innerRailR, 0, Math.sin(a2) * innerRailR);
++    const dir = new THREE.Vector3().subVectors(p2, p1);
++    const length = dir.length();
++    dir.normalize();
++
++    for (const y of [galleryY + 1.28, galleryY + 0.68]) {
++      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, length, 6), ironMat);
++      rail.position.set((p1.x + p2.x) * 0.5, y, (p1.z + p2.z) * 0.5);
++      rail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
++      group.add(rail);
++    }
++  }
+
+   const capBase = new THREE.Mesh(new THREE.CylinderGeometry(lanternR + 0.45, lanternR + 0.25, 0.6, 16), slateMat);

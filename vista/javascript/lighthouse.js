@@ -17,7 +17,7 @@ const STAIR_START_ANG = DOOR_ANG + 0.36;
 const STAIR_TURNS = 3.5;
 const TOTAL_STAIR_ANG = STAIR_TURNS * Math.PI * 2;
 const NUM_STEPS = 112;
-const GALLERY_DOOR_ANG = STAIR_START_ANG + TOTAL_STAIR_ANG; // Top exit door aligned right with the top step
+const GALLERY_DOOR_ANG = STAIR_START_ANG + TOTAL_STAIR_ANG; // Top exit aligned with the top step
 
 let lhFloorY = 2.54;
 let galleryY = lhFloorY + TOWER_H;
@@ -30,9 +30,9 @@ let lanternSpotLight = null;
 let lanternSpotTarget = null;
 let lanternCoreMat = null;
 
-// Player climbing state so 3.5 turns of spiral stairs feel seamless
+// Player climbing state
 let playerMode = 'outside'; // 'outside' | 'inside' | 'gallery'
-let currentStairT = 0;      // Continuous progress 0 (floor) .. 1 (top gallery)
+let currentStairT = 0;      // 0 (floor) .. 1 (top gallery)
 
 function createBeamTexture() {
   const c = document.createElement('canvas');
@@ -116,7 +116,7 @@ export function buildLighthouse(scene, apronTopY) {
   const sconceGlowMat = new THREE.MeshBasicMaterial({ color: 0xffd58a });
   lanternCoreMat = new THREE.MeshBasicMaterial({ color: 0xfff5c0 });
 
-  // 1. Solid circular harbour-wall apron walkway ALL AROUND the lighthouse (deep drum + non-overlapping cobble cap)
+  // 1. Harbour-wall apron
   const drumH = (lhFloorY - 0.24) - (-3.6);
   const drum = new THREE.Mesh(new THREE.CylinderGeometry(LH_APRON_R - 0.1, LH_APRON_R + 0.5, drumH, 24), stoneWallMat);
   drum.position.y = -3.6 + drumH * 0.5;
@@ -126,7 +126,6 @@ export function buildLighthouse(scene, apronTopY) {
   apronCap.position.y = lhFloorY - 0.12;
   group.add(apronCap);
 
-  // Subtle low outer stone bollards around the circular path (leaves wide north opening onto northHook)
   const rimSegs = 20;
   for (let i = 0; i < rimSegs; i++) {
     const a = (i / rimSegs) * Math.PI * 2;
@@ -138,8 +137,8 @@ export function buildLighthouse(scene, apronTopY) {
     group.add(bollard);
   }
 
-  // 2. Hollow cylindrical lighthouse tower (built as open cylinders so you can walk inside & climb!)
-  const groundArcStart = Math.PI + DOOR_HALF_ANG; // CylinderGeometry theta=0 is +Z, so -Z (North) is PI
+  // 2. Hollow cylindrical tower
+  const groundArcStart = Math.PI + DOOR_HALF_ANG;
   const groundArcLen = Math.PI * 2 - DOOR_HALF_ANG * 2;
 
   const baseOuter = new THREE.Mesh(
@@ -163,13 +162,12 @@ export function buildLighthouse(scene, apronTopY) {
   plinth.position.y = lhFloorY + 0.65;
   group.add(plinth);
 
-  // Upper main tower shaft from DOOR_H up to GALLERY_Y (classic red & cream striped bands)
   const bands = [
     { y0: DOOR_H, y1: 11.0, mat: creamStoneMat },
-    { y0: 11.0,   y1: 17.0, mat: trimRedMat },
-    { y0: 17.0,   y1: 23.0, mat: creamStoneMat },
-    { y0: 23.0,   y1: 29.0, mat: trimRedMat },
-    { y0: 29.0,   y1: TOWER_H, mat: creamStoneMat }
+    { y0: 11.0, y1: 17.0, mat: trimRedMat },
+    { y0: 17.0, y1: 23.0, mat: creamStoneMat },
+    { y0: 23.0, y1: 29.0, mat: trimRedMat },
+    { y0: 29.0, y1: TOWER_H - 0.4, mat: creamStoneMat }
   ];
   for (let i = 0; i < bands.length; i++) {
     const b = bands[i];
@@ -189,21 +187,19 @@ export function buildLighthouse(scene, apronTopY) {
     group.add(innerBand);
   }
 
-  // Interior stone floor disc
   const innerFloor = new THREE.Mesh(new THREE.CylinderGeometry(INNER_R + 0.05, INNER_R + 0.05, 0.16, 24), stoneCapMat);
   innerFloor.position.y = lhFloorY - 0.06;
   group.add(innerFloor);
 
-  // Central stone core pillar supporting the entire spiral staircase
   const pillarH = TOWER_H + 0.5;
   const pillar = new THREE.Mesh(new THREE.CylinderGeometry(CORE_R, CORE_R, pillarH, 14), stoneWallMat);
   pillar.position.y = lhFloorY + pillarH * 0.5;
   group.add(pillar);
 
-  // 3. Standard Circular / Arched Door on the North (-Z) face that opens as you approach
+  // 3. Door
   const doorFrameGroup = new THREE.Group();
   doorFrameGroup.position.set(0, lhFloorY, -OUTER_R);
-  doorFrameGroup.rotation.y = Math.PI; // Local +Z faces outward North (-Z in world)
+  doorFrameGroup.rotation.y = Math.PI;
   group.add(doorFrameGroup);
 
   const doorRx = 1.15;
@@ -275,7 +271,7 @@ export function buildLighthouse(scene, apronTopY) {
   knobIn.position.z = -0.10;
   doorPivot.add(knobIn);
 
-  // 4. Spiral circular staircase winding 3.5 turns from ground floor to top gallery
+  // 4. Spiral staircase
   const stepLen = INNER_R - CORE_R - 0.12;
   const stepH = TOWER_H / NUM_STEPS;
   const stepGeo = new THREE.BoxGeometry(stepLen, 0.16, 1.15);
@@ -291,6 +287,15 @@ export function buildLighthouse(scene, apronTopY) {
     const step = new THREE.Mesh(stepGeo, i % 2 === 0 ? woodMat : darkWoodMat);
     step.position.set(sx, sy, sz);
     step.rotation.y = -ang;
+
+    // Make the final 5 steps form a short curved landing that reaches further around
+    if (i >= NUM_STEPS - 5) {
+      const landProgress = (i - (NUM_STEPS - 5)) / 4;   // 0 → 1
+      // gradually make the steps longer and a little higher
+      step.scale.set(1.0 + landProgress * 0.35, 1.0 + landProgress * 0.5, 1.25);
+      step.position.y += landProgress * 0.12;
+    }
+
     group.add(step);
 
     if (i % 10 === 4) {
@@ -311,34 +316,79 @@ export function buildLighthouse(scene, apronTopY) {
     }
   }
 
-  // 5. Outside Circular Gallery Walkway at the top (y = galleryY) with railing & corbels
+
+  // -------------------------------------------------
+  // Clean curved top landing (no flashing)
+  // -------------------------------------------------
+  const landingStartAng = GALLERY_DOOR_ANG + 0.1;   // starts a little after the last stair
+  const landingEndAng = GALLERY_DOOR_ANG + 2.3;   // goes further around
+  const landingInnerR = CORE_R + 0.35;
+  const landingOuterR = INNER_R - 0.15;
+  const landingY = galleryY + 0;           // slightly above the gallery deck → no z-fight
+
+  const landingShape = new THREE.Shape();
+
+  // outer arc
+  const outerPts = [];
+  const segments = 16;
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const a = landingStartAng + t * (landingEndAng - landingStartAng);
+    outerPts.push(new THREE.Vector2(Math.cos(a) * landingOuterR, Math.sin(a) * landingOuterR));
+  }
+
+  // inner arc (reverse)
+  const innerPts = [];
+  for (let i = segments; i >= 0; i--) {
+    const t = i / segments;
+    const a = landingStartAng + t * (landingEndAng - landingStartAng);
+    innerPts.push(new THREE.Vector2(Math.cos(a) * landingInnerR, Math.sin(a) * landingInnerR));
+  }
+
+  landingShape.moveTo(outerPts[0].x, outerPts[0].y);
+  for (let i = 1; i < outerPts.length; i++) landingShape.lineTo(outerPts[i].x, outerPts[i].y);
+  for (let i = 0; i < innerPts.length; i++) landingShape.lineTo(innerPts[i].x, innerPts[i].y);
+  landingShape.closePath();
+
+  const landingGeo = new THREE.ExtrudeGeometry(landingShape, {
+    depth: 0.20,
+    bevelEnabled: false,
+    curveSegments: 8
+  });
+  landingGeo.rotateX(-Math.PI / 2);          // lay it flat
+
+  const landingMesh = new THREE.Mesh(landingGeo, woodMat);
+  landingMesh.position.y = landingY;
+  group.add(landingMesh);
+
+
+  // 5. Gallery deck + railings
+  const STAIRWELL_R = INNER_R - 0.20;
+
   const galleryDeckShape = new THREE.Shape();
   galleryDeckShape.absarc(0, 0, GALLERY_OUTER_R, 0, Math.PI * 2, false);
   const galleryHole = new THREE.Path();
-  galleryHole.absarc(0, 0, 3.55, 0, Math.PI * 2, true);
+  galleryHole.absarc(0, 0, STAIRWELL_R, 0, Math.PI * 2, true);
   galleryDeckShape.holes.push(galleryHole);
 
-  const galleryDeckGeo = new THREE.ExtrudeGeometry(galleryDeckShape, { depth: 0.65, bevelEnabled: false, curveSegments: 32 });
+  const galleryDeckGeo = new THREE.ExtrudeGeometry(galleryDeckShape, {
+    depth: 0.55,
+    bevelEnabled: false,
+    curveSegments: 32
+  });
   galleryDeckGeo.rotateX(Math.PI / 2);
   const galleryDeck = new THREE.Mesh(galleryDeckGeo, stoneCapMat);
-  galleryDeck.position.y = galleryY;
+  galleryDeck.position.y = galleryY + 0.02;
   group.add(galleryDeck);
 
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
-    const corbel = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.6, 0.55), stoneWallMat);
-    corbel.position.set(Math.cos(a) * (OUTER_R + 1.0), galleryY - 1.35, Math.sin(a) * (OUTER_R + 1.0));
-    corbel.rotation.y = -a;
-    group.add(corbel);
-  }
-
+  // Outer balcony railing
   const railR = GALLERY_OUTER_R - 0.22;
-  const topRail = new THREE.Mesh(new THREE.TorusGeometry(railR, 0.11, 8, 36), ironMat);
+  const topRail = new THREE.Mesh(new THREE.TorusGeometry(railR, 0.11, 8, 40), ironMat);
   topRail.rotation.x = Math.PI / 2;
   topRail.position.y = galleryY + 1.28;
   group.add(topRail);
 
-  const midRail = new THREE.Mesh(new THREE.TorusGeometry(railR, 0.08, 8, 36), ironMat);
+  const midRail = new THREE.Mesh(new THREE.TorusGeometry(railR, 0.08, 8, 40), ironMat);
   midRail.rotation.x = Math.PI / 2;
   midRail.position.y = galleryY + 0.68;
   group.add(midRail);
@@ -350,42 +400,118 @@ export function buildLighthouse(scene, apronTopY) {
     group.add(post);
   }
 
-  // 6. Top Glass Lantern Room & Conical Slate Roof
-  const lanternH = 6.2;
-  const lanternR = 3.55;
-  const glassRoom = new THREE.Mesh(new THREE.CylinderGeometry(lanternR, lanternR, lanternH, 16), glassMat);
-  glassRoom.position.y = galleryY + lanternH * 0.5;
+  // Inner stairwell railing with gap at exit
+  const wellRailR = STAIRWELL_R + 0.10;
+  const EXIT_GAP = 2;
+  const exitCenter = GALLERY_DOOR_ANG;
+
+  function makeRailArc(radius, tube, y, mat) {
+    const start = exitCenter + EXIT_GAP * 0.5;
+    const length = Math.PI * 2 - EXIT_GAP;
+    const geo = new THREE.TorusGeometry(radius, tube, 8, 48, length);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.rotation.x = Math.PI / 2;
+    mesh.rotation.z = start;
+    mesh.position.y = y;
+    return mesh;
+  }
+
+  group.add(makeRailArc(wellRailR, 0.09, galleryY + 1.15, ironMat));
+  group.add(makeRailArc(wellRailR, 0.07, galleryY + 0.65, ironMat));
+
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2;
+    if (Math.abs(wrapAngleDiff(a, exitCenter)) < EXIT_GAP * 0.55) continue;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 1.20, 6), ironMat);
+    post.position.set(Math.cos(a) * wellRailR, galleryY + 0.60, Math.sin(a) * wellRailR);
+    group.add(post);
+  }
+
+  // End posts framing the gap
+  for (const side of [-1, 1]) {
+    const a = exitCenter + side * EXIT_GAP * 0.5;
+    const endPost = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.11, 1.25, 8), ironMat);
+    endPost.position.set(Math.cos(a) * wellRailR, galleryY + 0.62, Math.sin(a) * wellRailR);
+    group.add(endPost);
+  }
+
+  // Corbels under gallery
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const corbel = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.6, 0.55), stoneWallMat);
+    corbel.position.set(
+      Math.cos(a) * (OUTER_R + 1.0),
+      galleryY - 1.35,
+      Math.sin(a) * (OUTER_R + 1.0)
+    );
+    corbel.rotation.y = -a;
+    group.add(corbel);
+  }
+
+  // 6. Lantern – now only slightly larger than the central pillar
+  const lanternR = 1.55;
+
+  const lanternFloor = new THREE.Mesh(
+    new THREE.CylinderGeometry(lanternR + 0.08, lanternR + 0.15, 0.28, 16),
+    stoneCapMat
+  );
+  lanternFloor.position.y = galleryY + 0.16;
+  lanternFloor.material = lanternFloor.material.clone();
+  lanternFloor.material.polygonOffset = true;
+  lanternFloor.material.polygonOffsetFactor = -1;
+  lanternFloor.material.polygonOffsetUnits = -1;
+  group.add(lanternFloor);
+
+  const lanternH = 5.6;
+  const glassRoom = new THREE.Mesh(
+    new THREE.CylinderGeometry(lanternR, lanternR, lanternH, 12),
+    glassMat
+  );
+  glassRoom.position.y = galleryY + 0.30 + lanternH * 0.5;
   group.add(glassRoom);
 
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.18, lanternH, 0.18), ironMat);
-    mullion.position.set(Math.cos(a) * lanternR, galleryY + lanternH * 0.5, Math.sin(a) * lanternR);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.12, lanternH, 0.12), ironMat);
+    mullion.position.set(
+      Math.cos(a) * lanternR,
+      galleryY + 0.30 + lanternH * 0.5,
+      Math.sin(a) * lanternR
+    );
     group.add(mullion);
   }
 
-  const capBase = new THREE.Mesh(new THREE.CylinderGeometry(lanternR + 0.45, lanternR + 0.25, 0.6, 16), slateMat);
-  capBase.position.y = galleryY + lanternH + 0.3;
+  const capBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(lanternR + 0.25, lanternR + 0.12, 0.45, 12),
+    slateMat
+  );
+  capBase.position.y = galleryY + 0.30 + lanternH + 0.22;
   group.add(capBase);
 
-  const roofH = 6.4;
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(lanternR + 0.85, roofH, 16), slateMat);
-  roof.position.y = galleryY + lanternH + 0.6 + roofH * 0.5;
+  const roofH = 4.8;
+  const roof = new THREE.Mesh(
+    new THREE.ConeGeometry(lanternR + 0.55, roofH, 12),
+    slateMat
+  );
+  roof.position.y = galleryY + 0.30 + lanternH + 0.45 + roofH * 0.5;
   group.add(roof);
 
-  const finial = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.18, 2.4, 8), ironMat);
-  finial.position.y = galleryY + lanternH + 0.6 + roofH + 1.1;
+  const finial = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.14, 1.8, 8), ironMat);
+  finial.position.y = galleryY + 0.30 + lanternH + 0.45 + roofH + 0.9;
   group.add(finial);
 
-  // 7. Spinning Beacon & Dual Volumetric Light Beams sweeping across the night sky
+  // 7. Spinning beacon
   beaconPivot = new THREE.Group();
-  beaconPivot.position.set(0, galleryY + lanternH * 0.56, 0);
+  beaconPivot.position.set(0, galleryY + 0.30 + lanternH * 0.5, 0);
   group.add(beaconPivot);
 
-  const lampHousing = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 2.0, 12), ironMat);
+  const lampHousing = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.55, 0.55, 1.4, 10),
+    ironMat
+  );
   beaconPivot.add(lampHousing);
 
-  const coreBulb = new THREE.Mesh(new THREE.SphereGeometry(1.18, 12, 12), lanternCoreMat);
+  const coreBulb = new THREE.Mesh(new THREE.SphereGeometry(0.65, 10, 10), lanternCoreMat);
   beaconPivot.add(coreBulb);
 
   const beamTex = createBeamTexture();
@@ -473,6 +599,7 @@ export function applyLighthousePhysics(playerRig, playerRadius, vrSeatedOffset, 
   const inDoorAng = Math.abs(wrapAngleDiff(ang, DOOR_ANG)) < DOOR_HALF_ANG + 0.06;
   const wallPad = Math.min(playerRadius * 0.45, 0.25);
 
+  // ---------- OUTSIDE ----------
   if (playerMode === 'outside') {
     if (inDoorAng && r <= OUTER_R + 0.5 && r >= INNER_R - 0.8) {
       if (r < OUTER_R - WALL_T * 0.5) {
@@ -492,6 +619,7 @@ export function applyLighthousePhysics(playerRig, playerRadius, vrSeatedOffset, 
     return walkY;
   }
 
+  // ---------- INSIDE (stairs) ----------
   if (playerMode === 'inside') {
     if (currentStairT < 0.06 && inDoorAng && r > INNER_R - 0.1) {
       if (r > OUTER_R + 0.1) {
@@ -506,10 +634,17 @@ export function applyLighthousePhysics(playerRig, playerRadius, vrSeatedOffset, 
     const maxR = INNER_R - wallPad;
     if (clampedR < minR) clampedR = minR;
 
-    if (currentStairT > 0.90 && r > INNER_R - 0.15) {
+    // Only allow exit onto the gallery when we are at the very top
+    // AND standing in the railing gap
+    const nearTopExit = Math.abs(wrapAngleDiff(ang, GALLERY_DOOR_ANG)) < 0.60;
+
+    if (currentStairT > 0.975 && nearTopExit && r > INNER_R - 0.55) {
       playerMode = 'gallery';
-      playerRig.position.x = LH_X + (dx / Math.max(r, 1e-4)) * (OUTER_R + 0.55);
-      playerRig.position.z = LH_Z + (dz / Math.max(r, 1e-4)) * (OUTER_R + 0.55);
+      // gentle push just onto the gallery deck
+      const targetR = Math.max(r, OUTER_R + 0.35);
+      const s = targetR / Math.max(r, 1e-4);
+      playerRig.position.x = LH_X + dx * s;
+      playerRig.position.z = LH_Z + dz * s;
       return galleryY;
     }
 
@@ -527,22 +662,47 @@ export function applyLighthousePhysics(playerRig, playerRadius, vrSeatedOffset, 
     return lhFloorY + currentStairT * TOWER_H;
   }
 
-  const minGalR = OUTER_R + wallPad - 0.15;
+  // ---------- GALLERY ----------
+  const STAIRWELL_R = INNER_R - 0.20;
+  const EXIT_HALF = 1.70;
+  const minGalR = OUTER_R + wallPad - 0.10;
   const maxGalR = GALLERY_OUTER_R - 0.55;
 
-  if (Math.abs(wrapAngleDiff(ang, GALLERY_DOOR_ANG)) < 0.35 && r < OUTER_R + 0.05) {
+  const nearExit = Math.abs(wrapAngleDiff(ang, GALLERY_DOOR_ANG)) < EXIT_HALF;
+
+  // Re-enter stairs
+  if (nearExit && r < STAIRWELL_R + 0.45) {
     playerMode = 'inside';
     currentStairT = 0.97;
-    return galleryY;
+
+    // Stay on a normal stair radius – do NOT pull toward centre
+    const targetR = THREE.MathUtils.clamp(r, CORE_R + 1.4, INNER_R - 0.4);
+    const s = targetR / Math.max(r, 1e-4);
+    playerRig.position.x = LH_X + dx * s;
+    playerRig.position.z = LH_Z + dz * s;
+
+    return lhFloorY + currentStairT * TOWER_H;
   }
 
+  // Normal gallery limits
   let gr = r;
-  if (gr < minGalR) gr = minGalR;
+
+  if (nearExit) {
+    // In the gap – allow free movement down to a safe stair radius
+    if (gr < CORE_R + 1.6) gr = CORE_R + 1.6;
+  } else {
+    // Everywhere else keep them off the open stairwell
+    if (gr < STAIRWELL_R + 0.35) gr = STAIRWELL_R + 0.35;
+  }
+
+  if (!nearExit && gr < minGalR) gr = minGalR;
   if (gr > maxGalR) gr = maxGalR;
-  if (gr !== r && r > 1e-4) {
+
+  if (Math.abs(gr - r) > 1e-4 && r > 1e-4) {
     const s = gr / r;
     playerRig.position.x = LH_X + dx * s;
     playerRig.position.z = LH_Z + dz * s;
   }
+
   return galleryY;
 }
