@@ -1,0 +1,114 @@
+import * as T from 'three';
+
+const leather=0x653b2b, piping=0xcc954d, tip=0xe3a478, cuff=0x30272b;
+const up=new T.Vector3(0,1,0), axial=new T.Vector3(0,0,-1);
+const fingers=['index','middle','ring','pinky','thumb'];
+const sphere=new T.SphereGeometry(1,10,7);
+const glove=new T.MeshStandardMaterial({roughness:.74});
+
+// Each hand is one dynamic batch. WebXR joint coordinates are rig-local.
+// Mouse and grip controllers use a curled pose in the weapon's local frame.
+function makeHand(side) {
+  const mesh=new T.InstancedMesh(sphere,glove,64), tf=new T.Object3D(),color=new T.Color();
+  mesh.frustumCulled=false; mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  mesh.name=side<0?'Left gauntlet':'Right gauntlet';
+  const diff=new T.Vector3(),v=new T.Vector3(),rot=new T.Quaternion(),identity=new T.Quaternion();
+  const tint=side<0?0xffc94d:0x4ba8f1;
+  let n=0;
+  function ellipsoid(center,x,y,z,c,q=identity){
+    tf.position.copy(center);tf.quaternion.copy(q);tf.scale.set(x,y,z);tf.updateMatrix();
+    mesh.setMatrixAt(n,tf.matrix);mesh.setColorAt(n++,color.setHex(c));
+  }
+  function segment(a,b,width,c){
+    diff.subVectors(b,a);
+    const length=diff.length();
+    if(length<.0001)return;
+    rot.setFromUnitVectors(up,diff.normalize());
+    ellipsoid(v.lerpVectors(a,b,.5),width,length*.5+width*.92,width,c,rot);
+  }
+  function finish(){
+    mesh.count=n;mesh.instanceMatrix.needsUpdate=true;
+    if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+  }
+  function tracked(h){
+    const joints=h.joints, wrist=joints.wrist;
+    n=0;
+    const basis=new T.Quaternion().setFromUnitVectors(axial,h.fingersOut);
+    if(h.across){
+      const x=h.across.clone().multiplyScalar(-side),z=h.fingersOut.clone().negate();
+      const y=z.clone().cross(x).normalize();
+      basis.setFromRotationMatrix(new T.Matrix4().makeBasis(y.clone().cross(z),y,z));
+    }
+    ellipsoid(h.center,.045,.021,.054,leather,basis);
+    ellipsoid(wrist,.045,.034,.026,cuff,basis);
+    ellipsoid(v.copy(wrist).addScaledVector(h.fingersOut,-.011),.046,.035,.009,tint,basis);
+    for(const f of fingers){
+      let a=f==='thumb'?wrist:null;
+      for(const j of ['metacarpal','phalanx-proximal','phalanx-intermediate','phalanx-distal','tip']){
+        const b=joints[f+'-'+(f==='thumb'?'':'finger-')+j];
+        if(!b)continue;
+        if(a)segment(a,b,(f==='pinky'?.009:.011)*(j==='phalanx-proximal'?1.2:1),j==='tip'||j==='phalanx-distal'?tip:leather);
+        a=b;
+      }
+    }
+    finish();
+  }
+  const point=(x,y,z)=>new T.Vector3(x*side,y,z);
+  function pose(relax){
+    n=0;
+    ellipsoid(point(.03,-.002,0),.024,.051,.059,leather);
+    ellipsoid(point(.044,0,.074),.045,.051,.055,cuff);
+    ellipsoid(point(.044,0,.072),.047,.053,.012,piping);
+    ellipsoid(point(.044,0,.058),.046,.052,.012,tint);
+    segment(point(.045,0,.098),point(.186,-.29,.57),.062,0x32434b);
+    for(let i=0;i<4;i++){
+      const y=.034-i*.022, len=[.98,1,.94,.78][i];
+      let a=point(.032,y,-.031);
+      ellipsoid(a,.016,.013,.015,piping);
+      for(let j=0;j<3;j++){
+        const angle=[1.32,2.71,3.83][j]*(1-relax*.72);
+        const length=[.041,.028,.022][j]*len;
+        const b=a.clone().add(point(-Math.sin(angle)*length,relax*(1.4-i)*.003,-Math.cos(angle)*length));
+        segment(a,b,.012-j*.001,j===0?leather:tip);a=b;
+      }
+    }
+    const thumb=point(-.007,.047,.027);
+    segment(point(.029,.021,.035),thumb,.019,leather);
+    segment(thumb,point(-.033,.022+.037*relax,-.011*relax),.014,tip);
+    finish();
+  }
+  return {mesh,tracked,pose};
+}
+
+export function createGauntlets(rig,camera) {
+  const hands=[makeHand(-1),makeHand(1)];
+  return function update({balls,desktop,weapons,mounts,enabled,time,heldBy}) {
+    hands.forEach((hand,i)=>{
+      const side=i?'right':'left',s=i?1:-1;
+      const tracked=balls?.hands[side],controller=balls?.controllers[side];
+      const m=hand.mesh;
+      m.visible=!!(enabled && (desktop||tracked||controller));
+      if(!m.visible)return;
+      const parent=desktop?camera:rig;
+      if(m.parent!==parent)parent.add(m);
+      m.position.set(0,0,0);m.quaternion.identity();
+      if(tracked) {hand.tracked(tracked);return;}
+      const weapon=Object.values(weapons[side][desktop?'desktop':'controller']).find(part=>part.visible);
+      hand.pose(weapon||heldBy?0:.7);
+      if(controller){
+        m.position.copy(mounts[i].position);
+        m.quaternion.copy(mounts[i].quaternion);
+        if(weapon && weapon!==weapons.right.controller.arrow) m.quaternion.multiply(weapon.quaternion);
+        if(weapon===weapons.right.controller.arrow) m.position.add(weapon.position.clone().applyQuaternion(m.quaternion));
+      }else if(weapon){
+        m.position.copy(weapon.position);
+        if(weapon===weapons.right.desktop.arrow)m.position.x+=.018;
+        else m.quaternion.copy(weapon.quaternion);
+      }else{
+        const x=Math.min(.235,.23*camera.aspect);
+        m.position.set(s*x,-.259+.004*Math.sin(time*.002+i),-.46);
+        m.rotation.set(-.28,s*.33,-s*.68);
+      }
+    });
+  };
+}

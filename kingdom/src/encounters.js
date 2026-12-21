@@ -1,0 +1,227 @@
+import * as T from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+
+const sphere=new T.IcosahedronGeometry(1,1);
+const cloth=new T.MeshStandardMaterial({vertexColors:true,roughness:.87,flatShading:true});
+// Bake rigid details into a single mesh for each moving part.
+function build(parent,x=0,y=0,z=0) {
+  const list=[];
+  function part(color,x,y,z,w,h,d,tilt=0,shape=sphere,roll=0){
+    const g=shape.index ? shape.toNonIndexed() : shape.clone();
+    g.deleteAttribute('uv');g.scale(w,h,d);g.rotateX(tilt);g.rotateZ(roll);g.translate(x,y,z);
+    const rgb=new T.Color(color),attr=new T.BufferAttribute(new Float32Array(g.attributes.position.count*3),3);
+    for(let i=0;i<attr.count;i++) attr.setXYZ(i,rgb.r,rgb.g,rgb.b);
+    g.setAttribute('color',attr);list.push(g);
+  }
+  function finish(){
+    const obj=new T.Mesh(mergeGeometries(list),cloth);
+    parent.add(obj);obj.position.set(x,y,z);
+    list.forEach(g=>g.dispose());return obj;
+  }
+  return {part,finish};
+}
+const names=['Una','Fenna','Roan','Mara','Oren','Elin','Bryn','Asta','Tor','Runa','Dag','Iris','Kell','Freya','Ivar','Linn','Edda'];
+const lines=[
+  ['Hunter','Three wolves stalk the fork. Bring them down and return to me. Aim when the ring turns green.'],
+  ['Weaver','See that gold on my hem? Birch bark from across the river. We dye the yarn here in autumn.'],
+  ['Smith','The guard on your blade is brass. Strike twice to down a wolf, or bash it with a shield first.'],
+  ['Courier','Will you take my letter to Runa in Mistwatch? Cross the timber bridge and follow the north road.'],
+  ['Fisher','Take the west path past our market. It curls around the shore of Mirror Lake.'],
+  ['Baker','A warm oatcake for the road? Rest here for a moment.'],
+  ['Warden','The old trail beyond the bridge splits at the pines. Keep left for Mistwatch.'],
+  ['Herbalist','Purple starwort grows beside the trail. My mother taught me to make a healing salve with it.'],
+  ['Boatwright','Our longboats used to sail the river. Now you have to cross on foot, by the bridge.'],
+  ['Archivist','Have you met Mara in Brackenford? I have been waiting for news from her.'],
+  ['Miner','You can see the snowfields above the north bend. No cart ever made it past the ridge.'],
+  ['Innkeeper','Come in from the wind. Warm broth and a seat by the fire are yours.'],
+  ['Shepherd','The wolves chase anything that runs. Stand your ground and face them with a shield.'],
+  ['Bard','There is a verse for every traveller on this road. What shall yours be?'],
+  ['Carpenter','I laid the last board of the bridge. The high water nearly took my hammer.'],
+  ['Scout','The road east loops south to the smaller lake. Watch the trees at the bend.'],
+  ['Elder','When the sun wheel turns again, the valley remembers its name. Welcome, traveller.']
+];
+function villager(scene,i,x,z) {
+  const group=new T.Group();scene.add(group);group.position.set(x,0,z);
+  const woman=i===0||i===16||i%2===1, skin=[0xc78d69,0xe3af8d,0x965f45,0xd99b73][(i*5+Math.floor(i/3))%4];
+  const dress=[0x2a5954,0x9d394e,0x244160,0x386477,0x43453b,0x74446d,0x304336,0x8d5032,0x34505a][i%9];
+  const hair=[0x422419,0xa34622,0x271c1b,0xd7a553,0x67412e,0x302535,0x777370][i%7];
+  const belt=0x442a24, trim=0xe6b562, bare=woman && i!==0;
+  const body=build(group),p=body.part;
+  for(const s of [-1,1]) {
+    p(belt,s*.104,.26,0,.088,.29,.095);
+    p(0x332522,s*.105,.07,.044,.098,.078,.15);
+    p(dress,s*.107,.65,0,.102,.29,.12);
+  }
+  const skirt=new T.CylinderGeometry(.17,woman?.32:.24,woman?.73:.29,12);
+  p(dress,0,woman?.61:.83,0,1,1,.83,0,skirt);
+  p(trim,0,woman?.255:.69,0,1,1,.83,0,new T.CylinderGeometry(woman?.318:.24,woman?.324:.246,.024,12));
+  p(dress,0,1.12,0,woman?.20:.252,.305,.145);
+  p(belt,0,.97,0,.205,.055,.158);
+  p(trim,0,.97,.151,.045,.042,.013);
+  p(bare?skin:dress,0,1.345,0,woman?.232:.27,.088,.115);
+  p(skin,0,1.43,0,.076,.138,.08);
+  for(const s of [-1,1]) {
+    p(bare?skin:dress,.224*s,1.301,0,.068,.122,.075,0,sphere,.12*s);
+    p(dress,.247*s,1.18,0,.083,.121,.083);
+    p(skin,.26*s,1.005,.055,.051,.152,.058,-.37);
+    p(trim,.26*s,.908,.094,.056,.024,.06);
+    p(skin,.26*s,.844,.112,.05,.075,.047);
+    p(trim,s*.076,1.313,.118,.092,.009,.012,0,sphere,.51*s);
+  }
+  p(0x35d5c8,0,1.266,.148,.023,.037,.018);
+  const torso=body.finish();
+  const face=build(torso,0,1.592,0),f=face.part;
+  f(skin,0,0,.012,.129,.173,.135);
+  f(hair,0,.032,-.051,.151,.184,.144);
+  f(hair,0,.114,.031,.143,.086,.123,0,sphere,.16);
+  f(skin,0,-.022,.143,.021,.032,.028);
+  f(0x903e36,0,-.077,.133,.036,.009,.01);
+  for(const s of [-1,1]) {
+    f(0xf5e6c9,s*.047,.011,.139,.027,.013,.01);
+    f(0x212229,s*.046,.01,.147,.012,.014,.008);
+    f(hair,s*.049,.038,.138,.034,.006,.009,0,sphere,.1*s);
+    f(skin,s*.126,-.002,0,.021,.039,.024);
+    f(hair,s*.123,.014,.033,.028,woman?.124:.078,.067);
+    if(woman) f(trim,s*.137,-.065,.03,.012,.027,.012);
+  }
+  if(!woman) f(hair,0,-.127,.059,.112,.09,.096);
+  const head=face.finish();
+  const braid=build(head,.065,-.037,-.138);
+  for(let j=0;j<7;j++) braid.part(j===5?trim:hair,.015*(j%2),-j*.049,0,.049-j*.003,.055,.047-j*.003);
+  const tail=braid.finish(); tail.visible=woman;
+  group.scale.setScalar(.95+.022*(i%6));
+  group.rotation.y=x>0?-1.5:1.5;
+  return {group,torso,head,tail,turn:group.rotation.y,sway:0,speed:0,i};
+}
+
+export function createPeople(scene) {
+  const cast=[villager(scene,0,-1.55,-32)];
+  for(const [cx,cz] of [[-22,-66],[32,-111]]) {
+    for(const side of [-1,1]) for(const z of [-9,-4,4,9]) cast.push(villager(scene,cast.length,cx+side*(Math.abs(z)>6?3.2:2.65),cz+z));
+  }
+  let kills=0,letter=0,paid=false;
+  function talk(i) {
+    let [role,text]=lines[i];
+    if(i===0 && kills>=3) { text='The road is safe. Take my thanks and this healing draught, Wolfbane.'; paid=true; }
+    else if(i===0 && kills) text='Keep watch at the fork and on the west road. Wolves defeated: '+kills+' / 3.';
+    if(i===3 && !letter) letter=1;
+    if(i===9 && letter>=2)text="You have my thanks for delivering the letter. Take my reply to Mara in Brackenford.";
+    if(i===9 && letter===1){letter=2;text='My sister is safe! Thank you. Tell Mara the archives are open to her again.';}
+    if(i===3 && letter>=2){letter=3;text='The archives are open? At last! Have some honeybread for the return journey.';}
+    return {title:names[i]+' · '+role,text,heal:[5,7,11].includes(i)||i===0&&paid||i===3&&letter===3};
+  }
+  function near(pos,dir,range) {
+    let best=null;
+    for(const {group,i} of cast) {
+      const point=group.position.clone();point.y=1.35;
+      const delta=point.clone().sub(pos),dist=delta.length();
+      if(dist>range || (dir && delta.dot(dir)<dist-.16)) continue;
+      range=dist;best={label:'Talk to '+names[i],interact:()=>talk(i)};
+    }
+    return best;
+  }
+  return {
+    near,
+    wolfKilled(){kills++;return {title:'The North Road',text:kills===3?'Return to Una at the gate for your reward.':'Wolves defeated · '+kills};},
+    update(dt,player,time){
+      for(const c of cast) {
+        const {group,head,tail,torso,i}=c;
+        const delta=player.clone().sub(group.position);
+        group.visible=delta.lengthSq()<42*42;
+        if(!group.visible)continue;
+        const facing=delta.lengthSq()<42?Math.atan2(delta.x,delta.z):c.turn;
+        const error=facing-group.rotation.y, rate=Math.atan2(Math.sin(error),Math.cos(error))*3;
+        group.rotation.y+=rate*dt;
+        const phase=time*.002+i*3;
+        torso.scale.y=1+.005*Math.sin(phase);
+        head.rotation.x=.04*Math.sin(phase*1.15);
+        head.rotation.y=.09*Math.sin(phase*.61);
+        c.speed+=(-44*c.sway-8*c.speed-rate*1.4+.65*Math.cos(phase))*dt;
+        c.sway+=c.speed*dt;tail.rotation.z=c.sway;
+      }
+    }
+  };
+}
+
+function wolf(scene,x,z,i) {
+  const group=new T.Group();scene.add(group);group.position.set(x,0,z);
+  const coat=[0x545059,0x797573,0x474951][i%3],light=0xb4afa2,dark=0x28272c;
+  const body=build(group),p=body.part;
+  p(coat,0,.65,0,.225,.258,.535);
+  p(light,0,.55,.21,.17,.19,.28);
+  p(coat,0,.83,.355,.25,.34,.271,.43);
+  p(coat,0,1,.553,.206,.192,.211);
+  p(light,0,.945,.708,.137,.095,.193);
+  p(dark,0,.978,.876,.078,.059,.053);
+  p(dark,0,.878,.73,.114,.022,.14);
+  for(const s of [-1,1]){
+    p(coat,s*.13,1.215,.49,.083,.139,.076,0,pineEar(),-s*.16);
+    p(dark,s*.089,1.04,.713,.055,.034,.024,0,sphere,s*.2);
+    p(0xffb92c,s*.093,1.038,.731,.023,.019,.014);
+    p(light,s*.077,.849,.808,.013,.043,.013,0,pineEar(),Math.PI);
+  }
+  p(coat,0,.53,-.672,.102,.111,.355,-.56);
+  const mesh=body.finish(),legs=[];
+  for(const s of [-1,1]) for(const a of [-1,1]){
+    const leg=build(group,s*.137,.653,a*.317);
+    leg.part(coat,0,-.13,0,.088,.239,.118);
+    leg.part(light,0,-.421,-.016,.051,.186,.064);
+    leg.part(dark,0,-.59,.036,.067,.059,.107);
+    legs.push(leg.finish());
+  }
+  return {group,mesh,legs,home:group.position.clone(),hp:40,cool:0,phase:i,dead:0};
+}
+function pineEar(){return new T.ConeGeometry(1,2,7);}
+export function createWolves(scene,world,onKill,onDamage){
+  const pack=[[1,-46],[-10,-50],[-16,-53],[-44,-79],[3,-76],[31,-93],[47,-84],[-37,-100]]
+    .map(([x,z],i)=>wolf(scene,x,z,i));
+  const targets=new Map();
+  for(const w of pack) for(const piece of [w.mesh,...w.legs]) targets.set(piece,w);
+  function strike(w,n) {
+    if(w.hp<=0) return false;
+    w.hp-=n;
+    if(w.hp<=0){w.group.rotation.z=1.48;w.group.position.y=.19;onKill();}
+    else {w.cool=.65;w.group.position.z+=.16;}
+    return true;
+  }
+  return {
+    surfaces:[...targets.keys()],
+    hit(obj,v){const w=targets.get(obj);return w && strike(w,v.length()*2.2);},
+    melee(origin,dir,range,damage){
+      for(const w of pack){
+        const delta=w.group.position.clone().sub(origin);delta.y=0;
+        if(w.hp>0 && delta.length()<range && delta.normalize().dot(dir)>.45) return strike(w,damage);
+      }
+      return false;
+    },
+    update(dt,head){
+      for(const w of pack){
+        const {group,legs,mesh,home}=w, pos=group.position;
+        if(w.hp<=0){
+          w.dead+=dt;
+          if(w.dead>7 && group.visible) {group.visible=false;group.position.y=-60;}
+          continue;
+        }
+        const delta=head.clone().sub(pos);delta.y=0;
+        const distance=delta.length();
+        w.cool-=dt;
+        group.visible=distance<48;
+        if(!group.visible) continue;
+        const chase=head.z<-29 && distance<14 && head.distanceTo(home)<21 &&
+          !townsSafe(head);
+        if(!chase)delta.copy(home).sub(pos);
+        const moving=delta.length()>(chase?1.28:.1);
+        if(delta.length()>.01) group.rotation.y=Math.atan2(delta.x,delta.z);
+        if(moving){
+          delta.normalize().multiplyScalar(dt*(chase?2.25:1.4));
+          if(!world.blocked(pos.x+delta.x,pos.z+delta.z,pos.y,.2,1)) pos.add(delta);
+          w.phase+=dt*10;
+        }else if(chase && w.cool<=0){w.cool=1.55;onDamage(14,pos);}
+        pos.y=world.floorHeight(pos.x,pos.z);
+        mesh.position.y=.021*Math.sin(w.phase*2);
+        legs.forEach((leg,j)=>leg.rotation.x=moving?Math.sin(w.phase)*(j===0||j===3?1:-1)*.45:0);
+      }
+    }
+  };
+}
+function townsSafe(head){return Math.hypot(head.x+22,head.z+66)<10 || Math.hypot(head.x-32,head.z+111)<10;}
