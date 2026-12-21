@@ -29,16 +29,16 @@ const lines=[
   ['Fisher','Take the west path past our market. It curls around the shore of Mirror Lake.'],
   ['Baker','A warm oatcake for the road? Rest here for a moment.'],
   ['Warden','The old trail beyond the bridge splits at the pines. Keep left for Mistwatch.'],
-  ['Herbalist','Purple starwort grows beside the trail. My mother taught me to make a healing salve with it.'],
-  ['Boatwright','Our longboats used to sail the river. Now you have to cross on foot, by the bridge.'],
+  ['Innkeeper','Welcome to the Copper Hart. Sit by the fire and try our warm spiced cider.'],
+  ['Orchard keeper','Meet me behind the striped market stall for an apple. A coin buys a full recovery.'],
   ['Archivist','Have you met Mara in Brackenford? I have been waiting for news from her.'],
-  ['Miner','You can see the snowfields above the north bend. No cart ever made it past the ridge.'],
+  ['Healer','Take this starwort salve. It will soothe those bites before you head back into the hills.'],
   ['Innkeeper','Come in from the wind. Warm broth and a seat by the fire are yours.'],
   ['Shepherd','The wolves chase anything that runs. Stand your ground and face them with a shield.'],
   ['Bard','There is a verse for every traveller on this road. What shall yours be?'],
   ['Carpenter','I laid the last board of the bridge. The high water nearly took my hammer.'],
   ['Scout','The road east loops south to the smaller lake. Watch the trees at the bend.'],
-  ['Elder','When the sun wheel turns again, the valley remembers its name. Welcome, traveller.']
+  ['Fruit seller','Look for me at the striped market stall. A fresh apple will restore your health.']
 ];
 function villager(scene,i,x,z) {
   const group=new T.Group();scene.add(group);group.position.set(x,0,z);
@@ -46,11 +46,13 @@ function villager(scene,i,x,z) {
   const dress=[0x2a5954,0x9d394e,0x244160,0x386477,0x43453b,0x74446d,0x304336,0x8d5032,0x34505a][i%9];
   const hair=[0x422419,0xa34622,0x271c1b,0xd7a553,0x67412e,0x302535,0x777370][i%7];
   const belt=0x442a24, trim=0xe6b562, bare=woman && i!==0;
-  const body=build(group),p=body.part;
+  const body=build(group),p=body.part,boots=[];
   for(const s of [-1,1]) {
-    p(belt,s*.104,.26,0,.088,.29,.095);
-    p(0x332522,s*.105,.07,.044,.098,.078,.15);
-    p(dress,s*.107,.65,0,.102,.29,.12);
+    const leg=build(group,s*.105,.81,0);
+    leg.part(belt,0,-.55,0,.088,.29,.095);
+    leg.part(0x332522,0,-.74,.044,.098,.078,.15);
+    leg.part(dress,0,-.16,0,.102,.29,.12);
+    boots.push(leg.finish());
   }
   const skirt=new T.CylinderGeometry(.17,woman?.32:.24,woman?.73:.29,12);
   p(dress,0,woman?.61:.83,0,1,1,.83,0,skirt);
@@ -91,14 +93,69 @@ function villager(scene,i,x,z) {
   const tail=braid.finish(); tail.visible=woman;
   group.scale.setScalar(.95+.022*(i%6));
   group.rotation.y=x>0?-1.5:1.5;
-  return {group,torso,head,tail,turn:group.rotation.y,sway:0,speed:0,i};
+  return {boots,group,torso,head,tail,turn:group.rotation.y,sway:0,speed:0,i};
 }
 
-export function createPeople(scene) {
+// A trip starts inside the assigned building, passes through its doorway,
+// follows the street to market and returns by the same path.
+function schedule(c,settlement) {
+  const t=c.i>8?1:0;
+  const index=(c.i-1)%8;
+  const plot=(t?[3,4,0,5,1,2,6,1]:[3,2,4,5,1,6,0,1])[index];
+  const b=settlement.buildings[7*t+plot],market=t?1:-1;
+  const cx=b.group.position.x+8*b.sign,cz=settlement.buildings[7*t+2].doorZ;
+  const lane=cx-b.sign*(2.1+.24*(index%5));
+  const vendor=index===7;
+  const stops=[
+    {x:b.group.position.x,z:b.doorZ,wait:10+index,door:true},
+    {x:b.doorX+b.sign*1.25,z:b.doorZ,door:true},
+    {x:lane,z:b.doorZ},
+    {x:lane,z:cz+(vendor?2.6:(index-3)*.48)}
+  ];
+  if(vendor) stops.push({x:cx+market*6,z:cz+2.6},{x:cx+market*6,z:cz,wait:42,sell:true});
+  else stops.push({x:cx+market*3.85,z:cz+(index-3)*.48,wait:5+index});
+  const route=stops.concat(stops.slice(1,-1).reverse());
+  let step=vendor?stops.length-1:index%3===0?0:2;
+  let wait=vendor?32:2+index*1.6;
+  const pos=c.group.position;
+  pos.set(route[step].x,0,route[step].z);
+  c.selling=vendor;
+  c.turn=vendor?-market*Math.PI/2:b.sign*Math.PI/2;
+  c.group.rotation.y=c.turn;
+  if(!step)b.occupants.add(c.i);
+  c.walk=dt=>{
+    wait-=dt;
+    if(wait>0)return false;
+    const next=(step+1)%route.length,target=route[next];
+    if(route[step].door && target.door) {
+      b.timer=Math.max(b.timer,1);
+      if(b.progress<.95)return false;
+    }
+    c.selling=false;
+    const dx=target.x-pos.x,dz=target.z-pos.z,d=Math.hypot(dx,dz);
+    if(d>.001)c.turn=Math.atan2(dx,dz);
+    const stride=dt*(1.02+.045*index);
+    if(d<=stride) {
+      pos.set(target.x,0,target.z);
+      step=next;wait=target.wait||0;c.selling=!!target.sell;
+      if(c.selling)c.turn=-market*Math.PI/2;
+      if(!step)c.turn=b.sign*Math.PI/2;
+    } else {
+      pos.x+=stride*dx/d;pos.z+=stride*dz/d;
+    }
+    if(b.inside(pos.x,pos.z))b.occupants.add(c.i);
+    else b.occupants.delete(c.i);
+    return true;
+  };
+}
+
+export function createPeople(scene,settlement) {
   const cast=[villager(scene,0,-1.55,-32)];
   for(const [cx,cz] of [[-22,-66],[32,-111]]) {
     for(const side of [-1,1]) for(const z of [-9,-4,4,9]) cast.push(villager(scene,cast.length,cx+side*(Math.abs(z)>6?3.2:2.65),cz+z));
   }
+  if(settlement)for(const c of cast.slice(1))schedule(c,settlement);
+  let coins=5;
   let kills=0,letter=0,paid=false;
   function talk(i) {
     let [role,text]=lines[i];
@@ -108,28 +165,43 @@ export function createPeople(scene) {
     if(i===9 && letter>=2)text="You have my thanks for delivering the letter. Take my reply to Mara in Brackenford.";
     if(i===9 && letter===1){letter=2;text='My sister is safe! Thank you. Tell Mara the archives are open to her again.';}
     if(i===3 && letter>=2){letter=3;text='The archives are open? At last! Have some honeybread for the return journey.';}
-    return {title:names[i]+' · '+role,text,heal:[5,7,11].includes(i)||i===0&&paid||i===3&&letter===3};
+    return {title:names[i]+' · '+role,text,heal:[5,7,10,11].includes(i)||i===0&&paid||i===3&&letter===3};
   }
   function near(pos,dir,range) {
     let best=null;
-    for(const {group,i} of cast) {
+    for(const {group,i,selling} of cast) {
       const point=group.position.clone();point.y=1.35;
       const delta=point.clone().sub(pos),dist=delta.length();
       if(dist>range || (dir && delta.dot(dir)<dist-.16)) continue;
-      range=dist;best={label:'Talk to '+names[i],interact:()=>talk(i)};
+      if(settlement?.buildings.some(b=>b.inside(pos.x,pos.z)!==b.inside(point.x,point.z)))continue;
+      range=dist;
+      if(selling) {
+        best={label:'Apple · 1 coin',interact(){
+          const title=names[i]+' · Market';
+          if(!coins)return {title,text:'Out of coins? Hunt wolves for the bounty.'};
+          coins--;
+          return {title,text:'A fresh apple! Health restored. Coins left · '+coins,heal:true};
+        }};
+        continue;
+      }
+      best={label:'Talk to '+names[i],interact:()=>talk(i)};
     }
     return best;
   }
   return {
     near,
-    wolfKilled(){kills++;return {title:'The North Road',text:kills===3?'Return to Una at the gate for your reward.':'Wolves defeated · '+kills};},
+    wolfKilled(){kills++;coins++;return {title:'The North Road',text:kills===3?'Return to Una at the gate for your reward.':'Wolves defeated · '+kills};},
     update(dt,player,time){
       for(const c of cast) {
         const {group,head,tail,torso,i}=c;
+        const walking=c.walk?.(dt);
         const delta=player.clone().sub(group.position);
         group.visible=delta.lengthSq()<42*42;
         if(!group.visible)continue;
-        const facing=delta.lengthSq()<42?Math.atan2(delta.x,delta.z):c.turn;
+        const swing=walking ? .38*Math.sin(time*.009+i) : 0;
+        c.boots[0].rotation.x=swing;c.boots[1].rotation.x=-swing;
+        torso.position.y=.065*swing*swing;
+        const facing=!walking&&delta.lengthSq()<42?Math.atan2(delta.x,delta.z):c.turn;
         const error=facing-group.rotation.y, rate=Math.atan2(Math.sin(error),Math.cos(error))*3;
         group.rotation.y+=rate*dt;
         const phase=time*.002+i*3;
@@ -180,7 +252,7 @@ export function createWolves(scene,world,onKill,onDamage){
   function strike(w,n) {
     if(w.hp<=0) return false;
     w.hp-=n;
-    if(w.hp<=0){w.group.rotation.z=1.48;w.group.position.y=.19;onKill();}
+    if(w.hp<=0){w.floor=w.group.position.y;w.fold=w.legs.map(l=>l.rotation.x);onKill();}
     else {w.cool=.65;w.group.position.z+=.16;}
     return true;
   }
@@ -198,8 +270,16 @@ export function createWolves(scene,world,onKill,onDamage){
       for(const w of pack){
         const {group,legs,mesh,home}=w, pos=group.position;
         if(w.hp<=0){
+          if(w.dead>7)continue;
           w.dead+=dt;
-          if(w.dead>7 && group.visible) {group.visible=false;group.position.y=-60;}
+          const fall=T.MathUtils.smoothstep(w.dead,.12,.84);
+          const fold=T.MathUtils.smoothstep(w.dead,0,.45);
+          group.rotation.order='YXZ';
+          group.rotation.z=1.52*fall+.08*Math.sin(fall*Math.PI);
+          pos.y=w.floor+.19*fall-.22*Math.sin(fall*Math.PI);
+          mesh.position.y=0;
+          legs.forEach((leg,j)=>leg.rotation.x=T.MathUtils.lerp(w.fold[j],j%2?.88:-.85,fold));
+          if(w.dead>7) {group.visible=false;group.position.y=-60;}
           continue;
         }
         const delta=head.clone().sub(pos);delta.y=0;

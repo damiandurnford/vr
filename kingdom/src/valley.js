@@ -1,3 +1,4 @@
+import {createSettlement} from './settlement.js';
 import * as T from 'three';
 
 // North runs along -Z. Coordinates here use positive distance north.
@@ -82,35 +83,8 @@ export function createValley(scene) {
     box(12,.92,d,12,.13,.15,0x583922);block(12,d,12,.14);
     for(let x=6;x<=18;x+=2) box(x,.44,d,.2,1.27,.2,0x60442e);
   }
-  function house(x,d,sign,i) {
-    const roof=[0x435462,0x864739,0x355453,0x664734][i%4], timber=0x503425;
-    box(x,1.6,d,6,3.2,6,i%2?0xbea474:0xe0cba3);
-    box(x,.35,d,6.2,.7,6.2,0x62665d);block(x,d,6.2,6.2);
-    for(const s of [-1,1]){
-      box(x,3.98,d+s*1.78,7.35,.29,4.52,roof,-s*.63);
-      box(x,2.92,d+s*3.02,6.5,.23,.25,timber);
-      box(x,1.75,d+s*3.04,1.25,1.2,.12,0xf4b455);
-      for(const k of [-1,1]) box(x+k*2.98,1.62,d+3*s,.24,3.25,.24,timber);
-    }
-    for(let j=0;j<11;j++) box(x,3.23+j*.2,d,6.07,.205,6.3-j*.56,j%2?0x90583a:0x744129);
-    box(x-1,4.86,d+1.6,.76,2.3,.72,0x706c67);
-    box(x-1,6.05,d+1.6,.94,.22,.92,0x494341);
-    const face=x+sign*3.06;
-    box(face,1.22,d,.2,2.45,1.45,timber);
-    for(const side of [-1,1]){
-      box(face,1.72,d+side*2,.15,1.38,1.25,timber);
-      box(face+sign*.09,1.7,d+side*2,.08,1.16,1.02,0xffbb51);
-      box(face+sign*.15,1.7,d+side*2,.07,1.2,.09,timber);
-      box(face+sign*.15,1.7,d+side*2,.07,.1,1.1,timber);
-    }
-    box(face+sign*.16,1.2,d+.47,.12,.14,.14,0xf4ca61);
-    box(face+sign*.1,3,d,.15,.26,6.35,timber);
-  }
+  const settlement=createSettlement(root,towns,surfaces);
   for(const [i,town] of towns.entries()){
-    for(const s of [-1,1]) for(const j of [-1,0,1]) {
-      if(j===0 && s===(i===0?-1:1)) continue;
-      house(town.x+s*8,-town.z+j*9,-s,i*2+j+1+(s>0?1:0));
-    }
     const x=town.x+(i?5:-5),d=-town.z;
     for(const s of [-1,1]) box(x,1.15,d+1.8*s,.19,2.3,.19,0x62402c);
     for(let j=0;j<9;j++) box(x,2.32,d-1.8+.45*j,3,.16,.46,j%2?0xacc9b3:0x307576,0,0,.12);
@@ -119,7 +93,7 @@ export function createValley(scene) {
   }
   for(let i=0;i<1250;i++){
     const x=rand()*177-88,d=30+rand()*140;
-    if(water(x,d)||pathDistance(x,d)<3.55||towns.some(t=>Math.abs(x-t.x)<13 && Math.abs(d+t.z)<16)) continue;
+    if(water(x,d)||pathDistance(x,d)<3.55||towns.some(t=>Math.abs(x-t.x)<13 && Math.abs(d+t.z)<23)) continue;
     const y=terrain(x,d),h=3+rand()*7;
     if(i%7===0) {
       add(rock,x,y+.16,d,h*.23,h*.16,h*.19,0x747b72,rand(),rand());block(x,d,h*.34,h*.34);continue;
@@ -139,6 +113,8 @@ export function createValley(scene) {
   for(let i=0;i<4000;i++) {
     const x=rand()*133-66,d=27+rand()*125;
     if(water(x,d)||pathDistance(x,d)<2) continue;
+    if(settlement.buildings.some(b=>Math.abs(x-b.group.position.x)<b.depth/2+.35 &&
+      Math.abs(d+b.group.position.z)<b.width/2+.35))continue;
     const y=terrain(x,d);
     for(let j=-1;j<=1;j++) add(grass,x+j*.08,y+.12,d,.065,.21+rand()*.26,.066,i%15===0?0xada2f7:0x73853b,0,0,j*.38);
   }
@@ -155,15 +131,16 @@ export function createValley(scene) {
     root.add(mesh);surfaces.push(mesh);
   }
   return {
-    towns,surfaces,
+    towns,surfaces,settlement,
     floorHeight(x,z){return bridge(x,-z)?.14:terrain(x,-z);},
     blocked(x,z,feet,r=.27) {
       const d=-z;
       if(d<26.1+r && Math.abs(x)>2.5-r || Math.abs(x)>85-r || d>165-r) return true;
       if(!bridge(x,d) && water(x,d) || terrain(x,d)>feet+.23) return true;
-      return solids.some(b=>Math.abs(x-b.x)<b.w+r && Math.abs(d-b.d)<b.l+r);
+      return settlement.buildings.some(b=>b.blocked(x,z,r)) || solids.some(b=>Math.abs(x-b.x)<b.w+r && Math.abs(d-b.d)<b.l+r);
     },
-    update(time,head){
+    update(time,head,dt=0){
+      settlement.update(dt,head);
       waves.position.z=Math.sin(time*.0007)*.42;
       for (const t of tufts) t.mesh.visible=Math.hypot(t.x-head.x,t.z-head.z)<48;
     }

@@ -131,6 +131,8 @@ let heldBy = null, orbVelocity = new THREE.Vector3(), heldVelocity = new THREE.V
 const touchAvailable=navigator.maxTouchPoints>0 || window.matchMedia?.('(pointer: coarse)').matches ||
   new URLSearchParams(window.location.search).get('touch')==='1';
 document.body.classList.toggle('touch-device',!!touchAvailable);
+const phone=navigator.userAgentData?.mobile ?? /iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent);
+document.body.classList.toggle('phone',phone);
 let touchControls=null;
 const keys = new Set();
 const head = new THREE.Vector3(), forward = new THREE.Vector3(), right = new THREE.Vector3();
@@ -447,7 +449,8 @@ function enterDesktop() {
 }
 $('start-desktop').addEventListener('click',enterDesktop);
 // Wait for the complete click so dismissing the notice cannot also shoot or interact.
-renderer.domElement.addEventListener('click',() => {
+$('app').addEventListener('click',event => {
+  if ($('welcome').contains(event.target) || $('touch-menu').contains(event.target)) return;
   if (menuPaused && !renderer.xr.isPresenting) enterDesktop();
 });
 renderer.domElement.addEventListener('pointerdown', event => {

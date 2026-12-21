@@ -111,3 +111,6 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
   #dispatch strong { font-size: 16px; margin-bottom: 3px; }
   #vitality { bottom: max(8px, env(safe-area-inset-bottom)); height: 14px; top: auto; }
 }
+@media (orientation: landscape) {
+  .touch-device.phone .hud-top, .touch-device.phone #touch-menu { top: max(7px, env(safe-area-inset-top)); }
+}

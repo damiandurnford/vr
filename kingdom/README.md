@@ -17,7 +17,7 @@ Desktop and tablet gameplay keep the yellow movement ball and blue look ball vis
 
 Use teal for Inventory, magenta for Sprint, green for Interact, indigo for Jump and orange for Crouch. The left and right joystick balls stay yellow and blue. VR controller and hand labels use the same action colors, with nearby Interact targets highlighted red.
 
-On a phone or tablet, the yellow ball moves and the blue ball looks around. Drag the view to look. Joystick indicators light during active input and follow WASD movement or mouse/touch look input. **Menu** returns to the start screen. Sprint, crouch and inventory buttons toggle on every tap. The Inventory and weapon buttons work by touch, and each control shows its keyboard shortcut. The inventory panel stays in front of the view while you move. Target details stay on the Interact buttons, with no centre-screen interaction prompt. On iPad, the title and Menu button sit 1 cm lower to clear the top system area. The game resizes against iOS's visible viewport when browser chrome changes.
+On a phone or tablet, the yellow ball moves and the blue ball looks around. Drag the view to look. Joystick indicators light during active input and follow WASD movement or mouse/touch look input. **Menu** opens the start panel. Tap outside it to resume. Landscape phones keep the title and Menu at the top safe area. Sprint, crouch and inventory buttons toggle on every tap. The Inventory and weapon buttons work by touch, and each control shows its keyboard shortcut. The inventory panel stays in front of the view while you move. Target details stay on the Interact buttons, with no centre-screen interaction prompt. On iPad, the title and Menu button sit 1 cm lower to clear the top system area. The game resizes against iOS's visible viewport when browser chrome changes.
 
 Desktop play shows optional fingerless gauntlets and textured Blender weapons. The bow sits below and left of centre and the arrow follows the string through the draw.
 
@@ -153,4 +153,13 @@ Start facing the sun seal. Use E, Q, a mouse click or Interact to turn it. In VR
 - A new Shift press or the desktop Sprint button stands you up before sprinting if there is clearance. Crouch still cancels Sprint.
 - Show gauntlets uses live finger poses for hand tracking and posed gloves for controllers and desktop. Disable this option for VR hand balls and a clear desktop view.
 - Speak to Una on the left beyond the gate. Use the same interaction as the seal. Hunt three wolves and return to her. Wolf bites reduce health. An equipped shield reduces damage. The healer, baker and innkeeper restore health. At zero health you return to the gate.
-- Take the left fork to Brackenford. Follow the road over the timber bridge to Mistwatch. Ask Mara about a delivery for Runa. The valley has two outdoor towns, impassable water and exterior buildings. Encounters reset on page reload.
+- Take the left fork to Brackenford. Follow the road over the timber bridge to Mistwatch. Ask Mara about a delivery for Runa. The valley has two towns, impassable water and furnished buildings. Encounters reset on page reload.
+
+
+## v0.2.1 · Town life
+
+In Brackenford, look for the Copper Hart, Birch & Barley and the blacksmith. Mistwatch has the Lantern Inn, River Goods and the carpenter. Look for a mug, scales, hammer or saw above each entrance.
+
+Aim at a door and press **E**, click or tap Interact. In VR, pinch or squeeze a grip at the door. Businesses always open. Knock at a home to find out whether the resident welcomes visitors. Empty homes are unlocked and you can always leave from inside.
+
+The striped stalls sell healing apples while their vendors are behind the counter. Start with five coins and earn another for every wolf defeated. Aim at the seller and use **Apple · 1 coin** to buy one and restore health.

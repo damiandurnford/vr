@@ -12,7 +12,8 @@ function wrap(text){
 }
 
 export function createAdventure(scene,rig,world,respawn,hasShield) {
-  const people=createPeople(scene),vr=createVrDiagnostics(rig);
+  const player=new T.Vector3();
+  const people=createPeople(scene,world.valley.settlement),vr=createVrDiagnostics(rig);
   const panel=document.getElementById('dispatch'),health=document.getElementById('vitality');
   let life=100,remaining=0,lines=[],grace=0,hitTime=0;
   function say({title,text,heal}) {
@@ -37,6 +38,8 @@ export function createAdventure(scene,rig,world,respawn,hasShield) {
       if(world.gate.activate(owner))say({title:'The North Road',text:'Follow the trail and speak to Una beyond the gate.'});
     }};
     if(pos.z>-27)return null;
+    const door=world.valley.settlement.near(pos,dir,dir?pos:player);
+    if(door)return {label:door.label,interact(){say(door.interact());}};
     const npc=people.near(pos,dir,dir?3.5:1.28);
     return npc && {label:npc.label,interact(){say(npc.interact());}};
   }
@@ -49,8 +52,9 @@ export function createAdventure(scene,rig,world,respawn,hasShield) {
     },
     update(dt,head,time,pose,playing){
       if(playing){
+        player.copy(head);
         grace-=dt;remaining-=dt;hitTime-=dt;
-        world.gate.update(dt);world.valley.update(time,head);
+        world.gate.update(dt);world.valley.update(time,head,dt);
         people.update(dt,head,time);wolves.update(dt,head);
       }
       health.hidden=life>=100;health.value=life;

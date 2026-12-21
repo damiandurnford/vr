@@ -21,7 +21,7 @@ test('visible app version comes from package metadata and refresh buttons reload
   const viteConfig=readFileSync(`${rootDirectory}/vite.config.js`,'utf8');
   const html=readFileSync(`${rootDirectory}/index.html`,'utf8');
   const main=readFileSync(`${rootDirectory}/src/main.js`,'utf8');
-  assert.equal(packageInfo.version,'0.2.0');
+  assert.equal(packageInfo.version,'0.2.1');
   assert.match(viteConfig,/__APP_VERSION__.*appVersion/);
   assert.equal((html.match(/class="app-version"/g) ?? []).length,2);
   assert.equal((html.match(/class="app-refresh"/g) ?? []).length,2);

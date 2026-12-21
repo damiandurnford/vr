@@ -61,7 +61,8 @@ export function buildInterior({id, kind, width, depth, round, name}) {
       y+=.059;
     }
   }
-  function barrel(x,y,z,small=false) {
+  function barrel(x,z,small=false) {
+    const y=floor; block(x,z,.68,.68);
     const r=small?.257:.335, h=small?.66:.88;
     disc(x,y+h/2,z,r,h,oak);
     for (const v of [.1,.87]) disc(x,y+v*h,z,r+.012,.07,iron);
@@ -167,3 +168,68 @@ export function buildInterior({id, kind, width, depth, round, name}) {
       disc(x+.131,.89,z+.089,.035,.014,0xad332b);
     }
   }
+  function mug(x,y,z) {
+    disc(x,y+.09,z,.085,.18,oak);
+    disc(x,y+.18,z,.088,.015,ivory);
+    box(x+.105,y+.09,z,.052,.096,.04,brass);
+  }
+  function supper(x,y,z) {
+    disc(x,y+.02,z,.18,.04,ivory);
+    part(pebble,x,y+.08,z,.14,.075,.09,pine);
+  }
+  function hammer(x,y,z) {
+    box(x,y+.044,z,.48,.06,.065,pine);
+    box(x+.18,y+.079,z,.14,.14,.29,steel);
+  }
+  if(kind==='home') home();
+  else {
+    runner();
+    hearth(kind==='smith');
+    const side=width/2-1.12;
+    if(kind==='tavern') {
+      for(const s of sides) {
+        table(s*side,0,1.26,2.48);
+        for(const end of sides) {
+          stool(s*side,1.64*end);
+          mug(s*side+.34,.87,end*.75);
+          supper(s*side-.16,.87,end*.74);
+        }
+        candle(s*side,.87,0);
+        barrel(s*side,back+.56);
+      }
+    } else {
+      table(side,0,1.18,3.1,1);
+      candle(side,1,1.25);
+      barrel(-side,back+.52);
+      if(kind==='shop') {
+        for(let j=0;j<8;j++) bottle(side+(j%2)*.31,1,-1.18+Math.floor(j/2)*.28,cloth[j%6]);
+        books(side,1,.54,4);
+        for(let k=0;k<3;k++) {
+          const y=.68+k*.58;
+          box(-side,y,0,.75,.09,2.8,walnut);
+          for(let j=0;j<7;j++) bottle(-side,y+.045,-1+j*.33,cloth[(k+j)%6]);
+        }
+        for(const s of sides) box(-side,.99,s*1.35,.66,1.85,.1,oak);
+        block(-side,0,.75,2.8);
+      } else {
+        hammer(side,1,.6);
+        if(kind==='smith') {
+          disc(-side,.41,0,.42,.66,walnut);
+          box(-side,.9,0,.36,.37,.34,iron);
+          box(-side,1.12,0,.48,.15,.88,steel);
+          part(cone,-side,1.1,.66,.17,.52,.17,steel,quarter);
+          block(-side,0,.88,1.8);
+          for(let i=0;i<4;i++) box(side,1.07,-1+i*.25,.53,.14,.19,steel);
+        } else {
+          for(let i=0;i<6;i++) box(-side,.16+i*.15,0,.7,.147,3.16,i%2?pine:oak,0,i*.018);
+          block(-side,0,1,3.2);
+          box(side,1.07,-.67,.25,.14,1.3,pine);
+          for(let i=0;i<7;i++) part(gem,side+.22,1.042,-1+i*.12,.055,.04,.08,oak);
+        }
+      }
+    }
+  }
+  const mesh=new T.Mesh(mergeGeometries(parts),material);
+  group.add(mesh);
+  return {group,blocks};
+}

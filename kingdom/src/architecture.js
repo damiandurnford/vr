@@ -82,7 +82,41 @@ function arch(x,bottom,w,h,rise,steps=12) {
   return [[x-w/2,bottom],[x+w/2,bottom],...top];
 }
 
-function entry(wall,group,{id,depth,roundDoor},paint) {
+// A circular door with its bottom chord cut level with the floor.
+function wheelDoor(wall,group,depth,paint) {
+  const hinge=new T.Group(),leaf=batch(),r=1.21,y=1.09;
+  hinge.name='Door hinge';
+  hinge.position.set(-r,0,depth/2);
+  group.add(hinge);
+  function profile(x,radius,bottom) {
+    const angle=Math.asin((y-bottom)/radius);
+    return Array.from({length:33},(_,i)=>{
+      const a=-angle+i*(PI+2*angle)/32;
+      return [x+radius*cos(a),y+radius*sin(a)];
+    });
+  }
+  const inset=profile(0,r,.075);
+  wall.prism(profile(0,r+.11,.055),0,.23,timber,[inset]);
+  leaf.prism(profile(r,r-.009,.09),0,.092,paint);
+  for(const s of sides) {
+    for(let j=-5;j<=5;j++) {
+      const x=j*.21,half=Math.sqrt((r-.02)**2-x*x),bottom=Math.max(.1,y-half);
+      leaf.box(r+x,(bottom+y+half)/2,s*.048,.012,y+half-bottom,.008,iron);
+    }
+    for(const dy of [-.54,.54]) {
+      leaf.box(r,y+dy,s*.055,2.1,.1,.034,iron);
+      for(const x of [-.93,-.53,.53,.93])leaf.prism(circle(r+x,y+dy,.031,8),s*.08,.024,brass);
+    }
+    leaf.prism(circle(r,y,.33,24),s*.072,.06,brass);
+    leaf.prism(circle(r,y,.23,16),s*.104,.024,iron);
+    leaf.prism(circle(r,y,.117,12),s*.146,.104,brass);
+  }
+  leaf.finish('Round door',hinge);
+  return {hinge,inset};
+}
+
+function entry(wall,group,{id,depth,roundDoor,wheel},paint) {
+  if(wheel)return wheelDoor(wall,group,depth,paint);
   const hinge=new T.Group(), leaf=batch();
   hinge.name='Door hinge'; hinge.position.set(-.85,0,depth/2); group.add(hinge);
   const rise=roundDoor?.72:id%3===0?.26:0, steps=roundDoor?14:2;
@@ -187,7 +221,7 @@ function facade(wall,glass,group,spec,palette,height) {
     if(i===0) {
       const {hinge,inset}=entry(wall,group,spec,paint);
       holes.push(inset); door=hinge;
-      lantern(wall,round?1.16:1.105);
+      lantern(wall,spec.wheel?1.45:round?.98:1.105);
       if(kind!=='home') lantern(wall,-1.105);
     }
     if(round) {
@@ -204,7 +238,7 @@ function facade(wall,glass,group,spec,palette,height) {
       }
       for(const s of sides) {
         wall.beam(s*(outer-.09),2.74,s*(outer-.93),height-.16,.087,.126,.085,timber);
-        if(i%2===0 && outer>2.88) wall.box(s*1.276,height/2,.077,.1,height,.098,timber);
+        if(i%2===0 && outer>2.88 && !spec.wheel) wall.box(s*1.276,height/2,.077,.1,height,.098,timber);
       }
     }
     wall.prism(rect(0,height/2,span,height),0,.14,plaster,holes);
@@ -213,7 +247,7 @@ function facade(wall,glass,group,spec,palette,height) {
     // Break the plinth at the threshold.
     const segments=i===0?sides:[0];
     for(const side of segments) {
-      const w=side?span/2-.87:span;
+      const w=side?span/2-(spec.wheel?1.22:.87):span;
       if(w<.12) continue;
       const x=side*(span-w)/2;
       wall.box(x,.275,.013,w,.539,.187,stone);
@@ -222,4 +256,64 @@ function facade(wall,glass,group,spec,palette,height) {
   }
   wall.face();
   return door;
+}
+
+export function buildShell(group,spec) {
+  const {width,depth,round,id,kind,name}=spec;
+  const palette=palettes[id], tiles=palette[1];
+  const wall=batch(), glass=batch(), h=3.42+.12*(id%4);
+  const hinge=facade(wall,glass,group,spec,palette,h);
+  if(round) {
+    // Circumscribe the floor and eaves about the same twelve wall planes.
+    for(let i=0;i<12;i++) {
+      const a=i*PI/6;
+      wall.face(a);
+      const r=depth/2, half=r*Math.tan(PI/12);
+      wall.quad([-half,.08,r],[half,.08,r],[0,.08,0],[0,.08,0],timber);
+      for(let tier=0;tier<5;tier++) {
+        const radius=(r+.44)*(1-tier/5);
+        const top=(r+.44)*(.8-tier/5);
+        const v=radius*Math.tan(PI/12), u=top*Math.tan(PI/12);
+        const y=h+tier*.45;
+        wall.quad([-v,y,radius],[v,y,radius],[u,y+.48,top],[-u,y+.48,top],tiles);
+        wall.box(0,y-.05,radius,2*v,.11,.055,timber);
+      }
+    }
+    wall.face();
+    wall.box(0,h+2.28,0,.18,.38,.18,brass);
+  } else {
+    wall.box(0,.04,0,width,.08,depth,timber);
+    const rise=1.52+.23*(id%4), slope=Math.atan2(rise,width/2);
+    for(const s of sides) {
+      wall.prism([[-width/2,h],[width/2,h],[0,h+rise]],s*depth/2,.15,palette[0]);
+      wall.box(s*width/4,h+rise/2,0,(width/2+.75)/cos(slope),.19,depth+.86,tiles,-s*slope);
+      for(let j=1;j<=6;j++) {
+        const x=(width/2+.3)*j/6;
+        wall.box(s*x,h+rise-x*Math.tan(slope)+.115,0,.078,.07,depth+.88,tiles);
+      }
+    }
+    wall.box(0,h+rise+.11,0,.23,.2,depth+.96,timber);
+    if(kind!=='home') {
+      wall.face(0,depth/2);
+      crest(wall,kind,h+.58,palette[2]);
+      wall.face();
+    }
+  }
+  // An interior ceiling also seals the underside of the tiled roof.
+  if(round) {
+    for(let i=0;i<12;i++) {
+      wall.face(i*PI/6);
+      const x=depth/2*Math.tan(PI/12);
+      wall.quad([x,h-.07,depth/2],[-x,h-.07,depth/2],[0,h-.07,0],[0,h-.07,0],timber);
+    }
+    wall.face();
+  } else {
+    wall.box(0,h-.06,0,width,.1,depth,timber);
+    for(const s of sides) wall.box(0,h-.19,s*depth/4,width,.19,.16,timber);
+  }
+  wall.box(0,h+.48,-depth/2+.58,.79,2.93,.77,stone);
+  wall.box(0,h+1.94,-depth/2+.58,.96,.2,.94,timber);
+  wall.finish(name,group);
+  glass.finish('Glass',group,glazing);
+  return hinge;
 }

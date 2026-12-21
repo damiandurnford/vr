@@ -95,4 +95,10 @@ Start facing the sun seal. Use E, Q, a mouse click or Interact to turn it. In VR
 - A new Shift press or the desktop Sprint button stands you up before sprinting if there is clearance. Crouch still cancels Sprint.
 - Show gauntlets uses live finger poses for hand tracking and posed gloves for controllers and desktop. Disable this option for VR hand balls and a clear desktop view.
 - Speak to Una on the left beyond the gate. Use the same interaction as the seal. Hunt three wolves and return to her. Wolf bites reduce health. An equipped shield reduces damage. The healer, baker and innkeeper restore health. At zero health you return to the gate.
-- Take the left fork to Brackenford. Follow the road over the timber bridge to Mistwatch. Ask Mara about a delivery for Runa. The valley has two outdoor towns, impassable water and exterior buildings. Encounters reset on page reload.
+- Take the left fork to Brackenford. Follow the road over the timber bridge to Mistwatch. Ask Mara about a delivery for Runa. The valley has two towns, impassable water and furnished buildings. Encounters reset on page reload.
+
+## v0.2.1 · Town life
+
+- After v0.2.9, release v0.3.0. Roll a patch of 9 into the next minor version.
+- Keep Una at the gate. Other villagers travel between buildings and market stalls. Players start with five coins, earn one per wolf and can spend one on a healing apple.
+- Both towns have a tavern and shop. Brackenford has the blacksmith and Mistwatch has the carpenter. Businesses and exits always open. Use Interact to knock at a home.

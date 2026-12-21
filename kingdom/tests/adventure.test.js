@@ -45,3 +45,71 @@ test('the hunter recognizes kills, a full-draw arrow defeats a wolf once',()=>{
   assert.equal(kills,1);
   assert.match(hunter.interact().text,/1 \/ 3/);
 });
+
+test('all fourteen buildings have finite geometry, glass and passable hinged entrances',()=>{
+  const valley=createValley(new Scene());
+  const {settlement}=valley;
+  assert.equal(settlement.buildings.length,14);
+  for(const b of settlement.buildings) {
+    b.group.traverse(obj=>{
+      if(obj.isMesh)assert.ok(obj.geometry.attributes.position.array.every(Number.isFinite),b.name);
+    });
+    assert.ok(b.group.getObjectByName('Glass').material.opacity<1);
+    const outside=new Vector3(b.doorX+b.sign,1.6,b.doorZ);
+    const inside=new Vector3(b.doorX-b.sign,1.6,b.doorZ);
+    const dir=new Vector3(-b.sign,0,0);
+    assert.ok(valley.blocked(b.doorX,b.doorZ,0));
+    const target=settlement.near(outside,dir);
+    assert.equal(target.label,b.kind==='home'?'Knock':'Open');
+    target.interact();
+    settlement.update(.3,outside);
+    assert.ok(b.hinge.rotation.y>0 && b.hinge.rotation.y<Math.PI/2);
+    settlement.update(.4,outside);
+    for(let j=-10;j<=10;j++)assert.equal(valley.blocked(b.doorX+j*.1,b.doorZ,0),false,b.name);
+    settlement.update(9,b.group.position);
+    assert.equal(settlement.near(inside,null).label,'Open');
+    b.occupants.add(2);
+    if(b.kind==='home') {
+      assert.match(b.interact(outside).text,/Go away/);
+      assert.equal(b.timer,0);
+      b.occupants.add(1);
+      assert.match(b.interact(outside).text,/Come in/);
+    }
+    assert.match(b.interact(inside).text,/open/);
+  }
+});
+
+test('villagers travel through doors, sell produce and leave Una at her post',()=>{
+  const scene=new Scene(),v=createValley(scene),people=createPeople(scene,v.settlement);
+  const head=new Vector3(-22,1.6,-66);
+  const apple=people.near(new Vector3(-26,1.35,-66),new Vector3(-1,0,0),3.5);
+  assert.match(apple.label,/Apple/);
+  assert.ok(apple.interact().heal);
+  const [una,...townsfolk]=scene.children.slice(1),start=una.position.clone();
+  const visited=new Set();
+  for(let n=0;n<1200;n++) {
+    v.update(n*100,head,.1);
+    people.update(.1,head,n*100);
+    for(const b of v.settlement.buildings)for(const i of b.occupants)visited.add(i);
+    for(const person of townsfolk) {
+      const {x,z}=person.position;
+      assert.equal(v.blocked(x,z,0,.18),false);
+    }
+  }
+  assert.equal(visited.size,16);
+  assert.deepEqual(una.position,start);
+});
+
+test('a fallen wolf rolls onto its side over time and then disappears',()=>{
+  const scene=new Scene();
+  const pack=createWolves(scene,{floorHeight:()=>0,blocked:()=>false},()=>{},()=>{});
+  const wolf=pack.surfaces[0].parent,head=new Vector3();
+  pack.hit(pack.surfaces[0],new Vector3(0,0,22));
+  assert.equal(wolf.rotation.z,0);
+  pack.update(.45,head);
+  assert.ok(wolf.rotation.z>0 && wolf.rotation.z<1.5);
+  pack.update(.45,head);
+  assert.ok(wolf.rotation.z>1.5);
+  pack.update(7,head);
+  assert.equal(wolf.visible,false);
+});
