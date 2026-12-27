@@ -8,11 +8,11 @@ import {
   getTerrainNormal,
   getWaterSurfaceAt,
   SEA_LEVEL,
-} from './_terrain.js?v=18';
-import { buildNature } from './_nature.js?v=18';
-import { buildHarbour } from './_harbour.js?v=18';
-import { buildBuildings } from './_buildings.js?v=18';
-import { buildHouse1 } from './_house1.js?v=18';
+} from './terrain.js?v=18';
+import { buildNature } from './nature.js?v=18';
+import { buildHarbour } from './harbour.js?v=18';
+import { buildBuildings } from './buildings.js?v=18';
+import { buildHouse1 } from './house1.js?v=18';
 
 // ------------------------------------------------------------------
 // Movement & Physics Constants

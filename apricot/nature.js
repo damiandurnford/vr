@@ -7,7 +7,7 @@ import {
   VOLCANO_BASE_RADIUS,
   HARBOR_POS,
   SEA_LEVEL,
-} from './_terrain.js?v=18';
+} from './terrain.js?v=18';
 
 /**
  * Simple deterministic PRNG (Mulberry32) so island flora stays consistent every reload

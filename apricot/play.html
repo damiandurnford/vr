@@ -1,11 +1,15 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <title>Apricot — Stage 1 (WebXR Island Sandbox)</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <style>
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+    }
+
     body {
       margin: 0;
       background-color: #111;
@@ -13,6 +17,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       overflow: hidden;
     }
+
     #hud {
       position: absolute;
       top: 12px;
@@ -28,6 +33,7 @@
       pointer-events: none;
       z-index: 100;
     }
+
     #controls-hint {
       position: absolute;
       bottom: 64px;
@@ -43,9 +49,11 @@
     }
   </style>
 </head>
+
 <body>
   <div id="hud">Apricot Stage 3 — Loading island...</div>
-  <div id="controls-hint">Desktop: WASD / Arrows to move · Drag to look · Shift to sprint · E door · R to reset &nbsp;|&nbsp; Quest 3: Left stick move · Right stick turn · Grip sprint</div>
+  <div id="controls-hint">Desktop: WASD / Arrows to move · Drag to look · Shift to sprint · E door · R to reset
+    &nbsp;|&nbsp; Quest 3: Left stick move · Right stick turn · Grip sprint</div>
 
   <script type="importmap">
     {
@@ -55,6 +63,7 @@
       }
     }
   </script>
-  <script type="module" src="./_core.js?v=18"></script>
+  <script type="module" src="./core.js?v=18"></script>
 </body>
+
 </html>

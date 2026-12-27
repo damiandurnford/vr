@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getRenderedTerrainHeight, SEA_LEVEL } from './_terrain.js?v=18';
+import { getRenderedTerrainHeight, SEA_LEVEL } from './terrain.js?v=18';
 
 /**
  * Stylized low-poly cottage matching the turnaround reference sheet:

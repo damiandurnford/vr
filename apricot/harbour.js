@@ -5,7 +5,7 @@ import {
   queryRiver,
   HARBOR_POS,
   SEA_LEVEL,
-} from './_terrain.js?v=18';
+} from './terrain.js?v=18';
 
 /**
  * Helper to create a clean box-like collider { minX, maxX, minZ, maxZ, minY, maxY }

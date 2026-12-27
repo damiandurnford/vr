@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getRenderedTerrainHeight, SEA_LEVEL } from './_terrain.js?v=18';
+import { getRenderedTerrainHeight, SEA_LEVEL } from './terrain.js?v=18';
 
 /**
  * Axis-aligned box collider helper (matches _core.js push-out resolver)
