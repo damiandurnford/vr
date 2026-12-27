@@ -214,3 +214,8 @@ Bring an empty open hand close to the weapon, then grip or make a fist. The pass
 - Inventory shows your health on each page. Pick a bottom tab by clicking it or grabbing it in VR. Quests keeps the objective and eight recent updates. Grab the text to advance through longer entries. Help covers movement, equipment, doors and food.
 - Grab or interact with an apple at the striped markets after dark. It takes one space in the pack and costs no coins. The stalls refill at dawn.
 - Enable **Autoload Arrows** on the start panel to nock an arrow when you equip the desktop bow and after each shot. Leave it off for manual nocking with **2**.
+## GitHub Pages build
+
+The root opening page launches the static build in `site/`. After changing the game, rebuild and commit `site/` alongside the source:
+
+`npm run build -- --base=./ --outDir=site`

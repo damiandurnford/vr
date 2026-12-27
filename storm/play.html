@@ -1,0 +1,558 @@
+<!-- Uploaded as part of v0.21 -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fight the Storm v0.21 — WebXR</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="hud">
+    <strong>Fight the Storm v0.21</strong>
+    <span>WASD / L-Stick: Move · Shift: Sprint · E: Drawbridge · B: Exit Person · R: Reset</span>
+    <div id="sprintLine">Sprint: 5/5</div>
+    <div id="weatherLine">Weather: Day — Clear</div>
+    <div id="statusLine">Form: No Body — Walk into a villager to take their place!</div>
+    <button id="turnBtn" class="hud-btn" type="button">Turn Mode: Snap (30°)</button>
+    <button id="seatedBtn" class="hud-btn" type="button">Seated Mode: Off</button>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { createStormCore } from './core.js';
+    import { buildForest } from './forest.js';
+    import { buildCastle } from './castle.js';
+    import { buildDrawbridge } from './drawbridge.js';
+    import { buildWeather } from './weather.js';
+    import { buildStormKnight } from './knight.js';
+    import { createCourtyardActors } from './actors.js';
+    import { createStormHands } from './hands.js';
+
+    const turnBtn = document.getElementById('turnBtn');
+    const seatedBtn = document.getElementById('seatedBtn');
+    const sprintLine = document.getElementById('sprintLine');
+    const weatherLine = document.getElementById('weatherLine');
+    const statusLine = document.getElementById('statusLine');
+
+    function reportError(label, err) {
+      const msg = err && err.message ? err.message : String(err);
+      if (statusLine) {
+        statusLine.textContent = `${label}: ${msg}`;
+      }
+    }
+
+    window.addEventListener('error', (e) => reportError('Error', e.error || e.message));
+    window.addEventListener('unhandledrejection', (e) => reportError('Async Error', e.reason));
+
+    let snapTurnEnabled = true;
+    turnBtn.addEventListener('click', () => {
+      snapTurnEnabled = !snapTurnEnabled;
+      turnBtn.textContent = snapTurnEnabled ? 'Turn Mode: Snap (30°)' : 'Turn Mode: Smooth';
+    });
+
+    const SEATED_STORAGE_KEY = 'storm_seated_mode_v1';
+    let seatedMode = localStorage.getItem(SEATED_STORAGE_KEY) === 'true';
+    function syncSeatedButton() {
+      seatedBtn.textContent = seatedMode ? 'Seated Mode: On' : 'Seated Mode: Off';
+    }
+    syncSeatedButton();
+
+    seatedBtn.addEventListener('click', () => {
+      seatedMode = !seatedMode;
+      try {
+        localStorage.setItem(SEATED_STORAGE_KEY, String(seatedMode));
+      } catch (_) {}
+      syncSeatedButton();
+    });
+
+    const CASTLE_X = 0;
+    const CASTLE_Z = -33;
+    const MAP_RADIUS = 66;
+
+    let forestRef = null;
+    let castleRef = null;
+    let drawbridgeRef = null;
+    let weatherRef = null;
+    let knightRef = null;
+    let actorsRef = null;
+    let handsRef = null;
+    let worldRef = null;
+    let possessedActor = null;
+
+    function getSeatedOffsetY() {
+      return seatedMode ? 0.55 : 0;
+    }
+
+    function getPossessionHeightOffset() {
+      if (!possessedActor) return 0;
+      return Math.max(0, (possessedActor.eyeHeight || 1.72) - 1.72);
+    }
+
+    function getViewForwardYaw() {
+      if (!worldRef) return 0;
+      const dir = new THREE.Vector3();
+      worldRef.camera.getWorldDirection(dir);
+      dir.y = 0;
+      if (dir.lengthSq() > 1e-6) {
+        return Math.atan2(dir.x, dir.z);
+      }
+      return worldRef.playerRig.rotation.y;
+    }
+
+    function exitPossessedVillager() {
+      if (!possessedActor || !actorsRef || !worldRef) return;
+      const released = possessedActor;
+      possessedActor = null;
+
+      actorsRef.releaseVillager(released, {
+        fromPos: worldRef.playerRig.position,
+        forwardYaw: getViewForwardYaw()
+      });
+
+      worldRef.playerRig.position.y = getGroundHeight(
+        worldRef.playerRig.position.x,
+        worldRef.playerRig.position.z
+      ) + getSeatedOffsetY();
+
+      if (handsRef) {
+        handsRef.setPreset('nobody');
+      }
+      statusLine.textContent = `Left ${released.name} — walking off in front of you.`;
+    }
+
+    function isInRiverWater(x, z) {
+      if (!forestRef || !Number.isFinite(x) || !Number.isFinite(z)) return false;
+      if (drawbridgeRef && drawbridgeRef.isDrawbridgeLowered() && drawbridgeRef.isPointOnDrawbridge(x, z)) {
+        return false;
+      }
+      return Math.abs(z - forestRef.riverZ) < forestRef.riverHalfWidth + 0.35;
+    }
+
+    function getGroundHeight(x, z) {
+      if (!Number.isFinite(x) || !Number.isFinite(z)) return 0.02;
+      const extraY = getSeatedOffsetY() + getPossessionHeightOffset();
+      const currentY = worldRef ? (worldRef.playerRig.position.y - extraY) : 0.12;
+
+      if (drawbridgeRef) {
+        const bridgeH = drawbridgeRef.getDrawbridgeGroundHeight(x, z);
+        if (bridgeH !== null && Number.isFinite(bridgeH)) return bridgeH;
+      }
+      if (castleRef) {
+        const castleH = castleRef.getCastleGroundHeight(x, z, currentY);
+        if (castleH !== null && Number.isFinite(castleH)) return castleH;
+      }
+      if (isInRiverWater(x, z)) {
+        return -0.26;
+      }
+      return 0.02;
+    }
+
+    function getWaterFactor(x, z) {
+      return isInRiverWater(x, z) ? 0.45 : 1.0;
+    }
+
+    function isAnyoneOnDrawbridge() {
+      if (!drawbridgeRef || !worldRef) return false;
+      const px = worldRef.playerRig.position.x;
+      const pz = worldRef.playerRig.position.z;
+      return drawbridgeRef.isPointOnDrawbridge(px, pz);
+    }
+
+    const world = createStormCore({
+      castleX: CASTLE_X,
+      castleZ: CASTLE_Z,
+      mapBoundaryRadius: MAP_RADIUS,
+      getSnapTurnEnabled: () => snapTurnEnabled,
+      getSeatedOffset: () => getSeatedOffsetY() + getPossessionHeightOffset(),
+      getGroundHeight,
+      getWaterFactor: () => getWaterFactor(world.playerRig.position.x, world.playerRig.position.z),
+      isPositionBlocked: (x, y, z) => {
+        if (drawbridgeRef && drawbridgeRef.isPortcullisBlockingPoint(x, z, y)) {
+          return true;
+        }
+        return false;
+      },
+      onFallLanded: ({ fromSurface, x, y, z }) => {
+        if (fromSurface === 'walkway') {
+          const landedSample = castleRef ? castleRef.sampleCastleSurface(x, z, y) : null;
+          if (landedSample && landedSample.surface === 'stair') {
+            statusLine.textContent = 'Landed safely on the stairs!';
+            return;
+          }
+          world.triggerWalkwayStun(5.0);
+          statusLine.textContent = 'Fell off the walkway! Stunned for 5 seconds...';
+        } else if (fromSurface === 'stair') {
+          statusLine.textContent = 'Stepped off the stairs — no stun effect.';
+        }
+      },
+      onInteractHit: (hits) => {
+        if (!hits || hits.length === 0) return;
+        const obj = hits[0].object;
+        if (obj?.userData?.onInteract) {
+          obj.userData.onInteract();
+        }
+      }
+    });
+    worldRef = world;
+
+    const hands = createStormHands({
+      scene: world.scene,
+      camera: world.camera,
+      renderer: world.renderer,
+      controllers: world.controllers,
+      playerRig: world.playerRig
+    });
+    handsRef = hands;
+
+    const forest = buildForest({
+      scene: world.scene,
+      castleX: CASTLE_X,
+      castleZ: CASTLE_Z,
+      mapBoundaryRadius: MAP_RADIUS,
+      registerSolidCylinder: world.registerSolidCylinder
+    });
+    forestRef = forest;
+
+    const castle = buildCastle({
+      scene: world.scene,
+      castleX: CASTLE_X,
+      castleZ: CASTLE_Z,
+      registerWallSegment: world.registerWallSegment
+    });
+    castleRef = castle;
+
+    const drawbridge = buildDrawbridge({
+      scene: world.scene,
+      castleX: CASTLE_X,
+      frontZ: castle.frontZ,
+      riverZ: forest.riverZ,
+      riverHalfWidth: forest.riverHalfWidth,
+      gateHalfWidth: castle.gateHalfWidth,
+      groundY: castle.groundY,
+      interactiveObjects: world.interactiveObjects,
+      onStatusMessage: (msg) => {
+        statusLine.textContent = msg;
+      }
+    });
+    drawbridgeRef = drawbridge;
+
+    const weather = buildWeather({
+      scene: world.scene,
+      sunLight: world.sunLight,
+      castleX: CASTLE_X,
+      castleZ: CASTLE_Z,
+      mapBoundaryRadius: MAP_RADIUS
+    });
+    weatherRef = weather;
+
+    const actors = createCourtyardActors({
+      scene: world.scene,
+      castleX: CASTLE_X,
+      castleZ: CASTLE_Z,
+      groundY: castle.groundY,
+      registerSolidCylinder: world.registerSolidCylinder,
+      getPlayerPosition: () => world.playerRig.position,
+      isPlayerPossessing: () => possessedActor !== null,
+      onPossessVillager: (actor) => {
+        possessedActor = actor;
+        world.playerRig.position.x = actor.model.root.position.x;
+        world.playerRig.position.z = actor.model.root.position.z;
+        world.playerRig.position.y = getGroundHeight(
+          world.playerRig.position.x,
+          world.playerRig.position.z
+        ) + getSeatedOffsetY() + getPossessionHeightOffset();
+
+        if (handsRef) {
+          handsRef.setPreset(actor.id === 'cook' ? 'cook' : 'nobody');
+        }
+
+        if (actor.id === 'cook') {
+          statusLine.textContent = 'You are the Cook — rolling pin clenched in right hand! Press B on right controller to leave.';
+        } else {
+          statusLine.textContent = `You are ${actor.name} — Press B on right controller to leave.`;
+        }
+      }
+    });
+    actorsRef = actors;
+
+    let prevRightB = false;
+    function pollRightControllerB() {
+      const session = world.renderer?.xr?.getSession?.();
+      const ctrl = world.controllers?.[0];
+      const gp = ctrl?.userData?.inputSource?.gamepad || session?.inputSources?.[0]?.gamepad;
+      let bPressed = false;
+      if (gp && gp.buttons) {
+        const btnB = gp.buttons[4] || gp.buttons[5];
+        if (btnB && (btnB.pressed || (btnB.value && btnB.value > 0.5))) {
+          bPressed = true;
+        }
+      }
+      if (bPressed && !prevRightB && possessedActor) {
+        exitPossessedVillager();
+      }
+      prevRightB = bPressed;
+    }
+
+    function getWanderTargetSafe(fromX, fromZ, agentRadius) {
+      if (forestRef && typeof forestRef.pickForestWanderTarget === 'function') {
+        return forestRef.pickForestWanderTarget(fromX, fromZ, agentRadius);
+      }
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 5.5 + Math.random() * 10.0;
+      const tx = THREE.MathUtils.clamp(fromX + Math.cos(angle) * dist, -45, 45);
+      const tz = THREE.MathUtils.clamp(fromZ + Math.sin(angle) * dist, 2, 48);
+      return { x: tx, z: tz };
+    }
+
+    function isWanderStepClearSafe(x, z, agentRadius) {
+      if (forestRef && typeof forestRef.isForestWanderClear === 'function') {
+        return forestRef.isForestWanderClear(x, z, agentRadius);
+      }
+      const distFromCastle = Math.hypot(x - CASTLE_X, z - CASTLE_Z);
+      const riverLimit = forestRef ? (forestRef.riverZ + forestRef.riverHalfWidth + 1.4) : -5.0;
+      return distFromCastle <= MAP_RADIUS - 3.5 && distFromCastle >= 18.5 && z >= riverLimit;
+    }
+
+    const startRobX = CASTLE_X + 7.5;
+    const startRobZ = forest.riverZ + forest.riverHalfWidth + 6.5;
+    const knight = buildStormKnight({
+      scene: world.scene,
+      position: new THREE.Vector3(startRobX, getGroundHeight(startRobX, startRobZ), startRobZ),
+      rotationY: 0.4,
+      scale: 1.04
+    });
+    knightRef = knight;
+
+    let robTarget = getWanderTargetSafe(startRobX, startRobZ, knight.radius);
+    let robPauseTimer = 0.6;
+    const robWanderSpeed = 1.45;
+
+    function updateWanderingRob(dt, elapsed) {
+      if (!knightRef) return;
+
+      let currentSpeed = 0;
+
+      if (robPauseTimer > 0) {
+        robPauseTimer = Math.max(0, robPauseTimer - dt);
+      } else {
+        if (!robTarget) {
+          robTarget = getWanderTargetSafe(
+            knightRef.root.position.x,
+            knightRef.root.position.z,
+            knight.radius
+          );
+          if (!robTarget) {
+            robPauseTimer = 1.2;
+          }
+        }
+
+        if (robTarget) {
+          const dx = robTarget.x - knightRef.root.position.x;
+          const dz = robTarget.z - knightRef.root.position.z;
+          const dist = Math.hypot(dx, dz);
+
+          if (dist < 0.35) {
+            robTarget = null;
+            robPauseTimer = 1.1 + Math.random() * 1.4;
+          } else {
+            const desiredYaw = Math.atan2(dx, dz);
+            let diff = desiredYaw - knightRef.root.rotation.y;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            knightRef.root.rotation.y += diff * Math.min(1, dt * 6.5);
+
+            const step = Math.min(dist, robWanderSpeed * dt);
+            const curX = knightRef.root.position.x;
+            const curZ = knightRef.root.position.z;
+            const nextX = curX + Math.sin(knightRef.root.rotation.y) * step;
+            const nextZ = curZ + Math.cos(knightRef.root.rotation.y) * step;
+
+            if (isWanderStepClearSafe(nextX, nextZ, knightRef.radius)) {
+              knightRef.root.position.x = nextX;
+              knightRef.root.position.z = nextZ;
+              knightRef.root.position.y = getGroundHeight(nextX, nextZ);
+              currentSpeed = step / Math.max(dt, 1e-4);
+            } else {
+              const slideLeftX = curX + Math.sin(knightRef.root.rotation.y + 0.75) * step * 0.75;
+              const slideLeftZ = curZ + Math.cos(knightRef.root.rotation.y + 0.75) * step * 0.75;
+              const slideRightX = curX + Math.sin(knightRef.root.rotation.y - 0.75) * step * 0.75;
+              const slideRightZ = curZ + Math.cos(knightRef.root.rotation.y - 0.75) * step * 0.75;
+
+              if (isWanderStepClearSafe(slideLeftX, slideLeftZ, knightRef.radius)) {
+                knightRef.root.position.x = slideLeftX;
+                knightRef.root.position.z = slideLeftZ;
+                knightRef.root.position.y = getGroundHeight(slideLeftX, slideLeftZ);
+                knightRef.root.rotation.y += 0.35 * dt * 4.0;
+                currentSpeed = step * 0.75 / Math.max(dt, 1e-4);
+              } else if (isWanderStepClearSafe(slideRightX, slideRightZ, knightRef.radius)) {
+                knightRef.root.position.x = slideRightX;
+                knightRef.root.position.z = slideRightZ;
+                knightRef.root.position.y = getGroundHeight(slideRightX, slideRightZ);
+                knightRef.root.rotation.y -= 0.35 * dt * 4.0;
+                currentSpeed = step * 0.75 / Math.max(dt, 1e-4);
+              } else {
+                robTarget = null;
+                robPauseTimer = 0.45;
+              }
+            }
+          }
+        }
+      }
+
+      knightRef.update(dt, elapsed, {
+        playerPos: world.playerRig.position,
+        moveSpeed: currentSpeed
+      });
+    }
+
+    world.playerRig.position.y = getGroundHeight(
+      world.playerRig.position.x,
+      world.playerRig.position.z
+    ) + getSeatedOffsetY() + getPossessionHeightOffset();
+
+    const keysDown = new Set();
+    window.addEventListener('keydown', (e) => {
+      keysDown.add(e.code);
+      if (e.code === 'KeyE' && drawbridgeRef) {
+        const distToLever = world.playerRig.position.distanceTo(drawbridgeRef.leverWorldPos);
+        if (distToLever < 2.6) {
+          drawbridgeRef.tryOperateLever(isAnyoneOnDrawbridge);
+        }
+      } else if (e.code === 'KeyB' && possessedActor) {
+        exitPossessedVillager();
+      } else if (e.code === 'KeyR' && actorsRef) {
+        possessedActor = null;
+        if (handsRef) handsRef.setPreset('nobody');
+        actorsRef.restoreAllVillagers();
+        world.playerRig.position.y = getGroundHeight(
+          world.playerRig.position.x,
+          world.playerRig.position.z
+        ) + getSeatedOffsetY();
+        statusLine.textContent = 'Form: No Body — Villagers restored.';
+      }
+    });
+    window.addEventListener('keyup', (e) => keysDown.delete(e.code));
+
+    const clock = new THREE.Clock();
+    const fwd = new THREE.Vector3();
+    const right = new THREE.Vector3();
+    let wasInWater = false;
+
+    function trackSurfaceBeforeFall() {
+      if (!castleRef || !worldRef || worldRef.getIsFalling()) return;
+      const extraY = getSeatedOffsetY() + getPossessionHeightOffset();
+      const px = worldRef.playerRig.position.x;
+      const py = worldRef.playerRig.position.y - extraY;
+      const pz = worldRef.playerRig.position.z;
+      const sample = castleRef.sampleCastleSurface(px, pz, py);
+      worldRef.setCurrentFallSurfaceHint(sample ? sample.surface : 'outside');
+    }
+
+    world.renderer.setAnimationLoop(() => {
+      try {
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const elapsed = clock.elapsedTime;
+
+        pollRightControllerB();
+
+        if (handsRef && !world.renderer.xr.isPresenting) {
+          handsRef.setDesktopPose({
+            trigger: keysDown.has('KeyF') ? 1 : 0,
+            grip: keysDown.has('KeyG') ? 1 : 0,
+            thumb: keysDown.has('KeyT') ? 1 : 0
+          });
+        }
+
+        weather.update(dt, elapsed);
+        forest.update(dt, elapsed);
+        castle.update(dt, elapsed);
+        drawbridge.update(dt, {
+          playerPos: world.playerRig.position,
+          controllers: world.controllers,
+          isAnyoneOnBridge: isAnyoneOnDrawbridge
+        });
+        actors.update(dt, elapsed);
+        updateWanderingRob(dt, elapsed);
+        hands.update(dt);
+        world.updateStunState(dt, elapsed);
+
+        if (world.renderer.xr.isPresenting) {
+          trackSurfaceBeforeFall();
+          world.updateThumbstickLocomotion(dt, elapsed);
+        } else {
+          trackSurfaceBeforeFall();
+          world.camera.getWorldDirection(fwd);
+          fwd.y = 0;
+          if (fwd.lengthSq() > 1e-6) fwd.normalize();
+          right.crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+
+          let moveF = 0;
+          let moveR = 0;
+          if (keysDown.has('KeyW') || keysDown.has('ArrowUp')) moveF += 1;
+          if (keysDown.has('KeyS') || keysDown.has('ArrowDown')) moveF -= 1;
+          if (keysDown.has('KeyD') || keysDown.has('ArrowRight')) moveR += 1;
+          if (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) moveR -= 1;
+
+          const canMove = world.getStunRemaining() <= 0;
+          const isMoving = canMove && (moveF !== 0 || moveR !== 0);
+          const wantsSprint = canMove && (keysDown.has('ShiftLeft') || keysDown.has('ShiftRight'));
+          world.updateSprintState(dt, wantsSprint, isMoving);
+
+          if (isMoving) {
+            const speed = world.getEffectiveMoveSpeed(4.8);
+            const prevX = world.playerRig.position.x;
+            const prevZ = world.playerRig.position.z;
+            world.playerRig.position.addScaledVector(fwd, moveF * speed * dt);
+            world.playerRig.position.addScaledVector(right, moveR * speed * dt);
+
+            const checkY = world.playerRig.position.y - (getSeatedOffsetY() + getPossessionHeightOffset());
+            if (drawbridge.isPortcullisBlockingPoint(world.playerRig.position.x, world.playerRig.position.z, checkY)) {
+              world.playerRig.position.x = prevX;
+              world.playerRig.position.z = prevZ;
+            }
+            world.resolveWorldCollisions();
+          }
+
+          world.updateVerticalAndFall(dt, elapsed);
+          world.controls.update();
+        }
+
+        const wState = weather.getWeatherState();
+        weatherLine.textContent = `Weather: ${wState.phaseLabel} — ${wState.weatherLabel}`;
+
+        const stunLeft = world.getStunRemaining();
+        if (stunLeft > 0) {
+          statusLine.textContent = `Stunned from walkway fall: ${stunLeft.toFixed(1)}s`;
+        } else if (!world.getIsFalling() && !possessedActor) {
+          const inWater = isInRiverWater(world.playerRig.position.x, world.playerRig.position.z);
+          if (inWater && !wasInWater) {
+            statusLine.textContent = 'Wading through the river — movement slowed!';
+          } else if (!inWater && wasInWater) {
+            statusLine.textContent = 'Back on dry ground.';
+          }
+          wasInWater = inWater;
+        }
+
+        const sprintInfo = world.getSprintInfo();
+        const sVal = Math.floor(sprintInfo.charge + 0.01);
+        sprintLine.textContent = sprintInfo.isSprinting
+          ? `Sprint: SPRINTING (${sVal}/${sprintInfo.max})`
+          : `Sprint: ${sVal}/${sprintInfo.max}`;
+
+        world.renderer.render(world.scene, world.camera);
+      } catch (err) {
+        reportError('Loop Error', err);
+      }
+    });
+  </script>
+</body>
+</html>
