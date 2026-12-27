@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Escape</title>
+    <link rel="icon" href="../icon.svg" />
+
+    <style id="roomstyle">
+      body {
+        background-size: cover !important;
+        background-position: 55% center !important;
+      }
+      #choices {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        max-width: 570px;
+        gap: 8px;
+        margin-bottom: 26px;
+      }
+      #choices button {
+        text-align: left;
+        letter-spacing: 0.3px;
+        font: 600 15px Arial;
+        border-color: #ffffff33;
+        background: #060f1fce;
+      }
+      #choices b {
+        margin-right: 10px;
+        font: 12px monospace;
+      }
+      #choices [aria-pressed="true"] {
+        border-color: var(--accent);
+        background: #192332;
+      }
+      body #menu {
+        background: linear-gradient(
+          90deg,
+          #020611fc,
+          #020817cb 34%,
+          #01040b33 85%
+        );
+        gap: 32px;
+      }
+      @media (max-width: 560px) {
+        #choices {
+          grid-template-columns: 1fr;
+        }
+        body #menu {
+          padding: 4vh 5vw;
+        }
+        #menu nav {
+          gap: 6px;
+        }
+        #menu nav button {
+          font-size: 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <script src="rooms.js"></script>
+    <script src="menu.js"></script>
+    <script src="../opening.js"></script>
+  </body>
+</html>

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Escape</title>
+    <link rel="icon" href="../icon.svg" />
+    <style>
+      body {
+        margin: 0;
+        background: #090e16;
+        color: white;
+        font: bold 13px monospace;
+      }
+      canvas {
+        display: block;
+        touch-action: none;
+      }
+      nav,
+      aside {
+        position: absolute;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px;
+        background: #060913dd;
+        border: 1px solid #ffffff33;
+        border-radius: 6px;
+      }
+      nav {
+        top: 12px;
+        left: 12px;
+      }
+      aside {
+        left: 50%;
+        transform: translateX(-50%);
+        bottom: 14px;
+        text-align: center;
+        width: max-content;
+        max-width: 90vw;
+        pointer-events: none;
+      }
+      a,
+      button {
+        cursor: pointer;
+        color: var(--accent);
+        background: none;
+        font: inherit;
+        text-decoration: none;
+        border: none;
+      }
+    </style>
+    <script type="importmap">
+      { "imports": { "three": "../shared/vendor/three.module.min.js" } }
+    </script>
+  </head>
+  <body>
+    <nav>
+      <a id="menu">‹ ROOMS</a><span id="name"></span
+      ><button id="vr">ENTER VR</button>
+    </nav>
+    <aside>Loading room…</aside>
+    <script src="rooms.js"></script>
+    <script type="module" src="game.js"></script>
+  </body>
+</html>
