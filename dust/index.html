@@ -1,1 +1,220 @@
-Dust
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <title>DUST</title>
+    <style>
+        * {
+            box-sizing: border-box
+        }
+
+        html,
+        body {
+            margin: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #181b1d;
+            color: #eee;
+            font-family: Georgia, serif
+        }
+
+        button {
+            font: inherit;
+            cursor: pointer
+        }
+
+        .veil {
+            position: fixed;
+            inset: 0;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(ellipse at 50% 35%, rgba(64, 66, 66, .91), rgba(14, 17, 19, .98));
+            padding: 24px
+        }
+
+        .card {
+            max-width: 580px;
+            width: 100%;
+            padding: 48px;
+            border: 1px solid rgba(255, 255, 255, .15);
+            background: rgba(21, 23, 24, .65);
+            box-shadow: 0 20px 90px #0008
+        }
+
+        .eyebrow {
+            font: 11px system-ui;
+            letter-spacing: .3em;
+            color: #b7b3a6;
+            text-transform: uppercase
+        }
+
+        h1 {
+            font-size: clamp(56px, 10vw, 98px);
+            letter-spacing: .23em;
+            font-weight: 400;
+            margin: .2em 0 .1em
+        }
+
+        h2 {
+            font-weight: 400;
+            font-size: 30px
+        }
+
+        p {
+            line-height: 1.65;
+            color: #c6c6c0
+        }
+
+        .tagline {
+            font-style: italic;
+            font-size: 19px;
+            color: #e5ded0
+        }
+
+        .controls {
+            font: 13px/1.65 system-ui;
+            color: #aaa;
+            margin: 28px 0
+        }
+
+        .actions {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap
+        }
+
+        button {
+            background: #dfd8c8;
+            color: #222;
+            border: 1px solid #dfd8c8;
+            padding: 13px 20px;
+            letter-spacing: .08em;
+            font: 12px system-ui;
+            text-transform: uppercase
+        }
+
+        button.secondary {
+            background: transparent;
+            color: #ddd;
+            border-color: #777
+        }
+
+        button:disabled {
+            opacity: .35;
+            cursor: not-allowed
+        }
+
+        .hidden {
+            display: none !important
+        }
+
+        #hint {
+            position: fixed;
+            z-index: 4;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            font: 12px system-ui;
+            letter-spacing: .12em;
+            color: #e8e2d3;
+            text-shadow: 0 2px 6px #000;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity .5s;
+            text-align: center
+        }
+
+        #hint.show {
+            opacity: .85
+        }
+
+        a-scene {
+            position: absolute;
+            inset: 0
+        }
+    </style>
+    <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+</head>
+
+<body>
+    <div id="intro" class="veil">
+        <div class="card">
+            <div class="eyebrow">A playable prologue</div>
+            <h1>DUST</h1>
+            <p class="tagline">Everything leaves something behind.</p>
+            <p>In a world without people, the dust remembers. Explore one quiet room. Disturbing a memory reveals it,
+                but consumes its physical trace.</p>
+            <div class="controls"><b>DESKTOP</b> · Click the scene to look, W A S D to move. Hold the mouse and sweep
+                over dust. Escape releases the pointer.<br><br><b>VR</b> · Move with the left stick. Reach out and brush
+                dust with your controllers. Touch the door to leave.</div>
+            <div class="actions"><button id="start">Enter the room</button><button id="vr" class="secondary">Enter
+                    VR</button></div>
+        </div>
+    </div>
+    <div id="end" class="veil hidden">
+        <div class="card">
+            <div class="eyebrow">DUST · Prologue</div>
+            <h2>Some things remain untouched.</h2>
+            <p id="ending"></p>
+            <p class="tagline">The dust will keep what you leave behind.</p><button id="again">Return to the
+                room</button>
+        </div>
+    </div>
+    <div id="hint" aria-live="polite"></div>
+    <a-scene id="scene" vr-mode-ui="enabled: false" renderer="antialias: true; colorManagement: true"
+        fog="type: exponential; color: #24292a; density: 0.035" background="color: #24292a">
+        <a-entity id="rig" position="0 0 2.7"><a-camera id="head" position="0 1.6 0"
+                look-controls="pointerLockEnabled: true" wasd-controls="enabled: false"></a-camera><a-entity id="left"
+                hand-controls="hand: left; handModelStyle: lowPoly; color: #b6b7b2"></a-entity><a-entity id="right"
+                hand-controls="hand: right; handModelStyle: lowPoly; color: #b6b7b2"></a-entity></a-entity>
+    </a-scene>
+    <script>
+        AFRAME.registerComponent('dust-sim', { tick: function (t, ms) { if (window.dustTick) window.dustTick(t, Math.min(ms / 1000, .05)); } });
+        const scene = document.querySelector('#scene'), rig = document.querySelector('#rig'), head = document.querySelector('#head'), left = document.querySelector('#left'), right = document.querySelector('#right');
+        const intro = document.querySelector('#intro'), ending = document.querySelector('#end'), hint = document.querySelector('#hint'); let started = false, ended = false, brushing = false, audio = null, lastHint = '';
+        function say(s) { if (lastHint === s) return; lastHint = s; hint.textContent = s; hint.classList.toggle('show', !!s); }
+        function begin(vr) { started = true; intro.classList.add('hidden'); if (!audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } } if (audio) audio.resume(); if (vr) scene.enterVR().catch(() => { say('VR is unavailable here'); }); }
+        document.querySelector('#start').onclick = () => begin(false); document.querySelector('#vr').onclick = () => begin(true); document.querySelector('#again').onclick = () => location.reload();
+        if (!navigator.xr) document.querySelector('#vr').disabled = true; else navigator.xr.isSessionSupported('immersive-vr').then(ok => document.querySelector('#vr').disabled = !ok).catch(() => document.querySelector('#vr').disabled = true);
+        const keys = {}; window.addEventListener('keydown', e => { keys[e.code] = true; }); window.addEventListener('keyup', e => { keys[e.code] = false; }); window.addEventListener('blur', () => { brushing = false; Object.keys(keys).forEach(k => keys[k] = false); }); window.addEventListener('mousedown', e => { if (started && !ended && e.button === 0) brushing = true; }); window.addEventListener('mouseup', () => brushing = false); window.addEventListener('touchstart', () => { if (started && !ended) brushing = true; }, { passive: true }); window.addEventListener('touchend', () => brushing = false);
+        let stick = { x: 0, y: 0 }; left.addEventListener('thumbstickmoved', e => { stick = e.detail; }); left.addEventListener('controllerconnected', () => left.tracked = true); right.addEventListener('controllerconnected', () => right.tracked = true); left.addEventListener('controllerdisconnected', () => { left.tracked = false; stick = { x: 0, y: 0 }; }); right.addEventListener('controllerdisconnected', () => right.tracked = false);
+        function chime(freq) { if (!audio) return; const now = audio.currentTime, o = audio.createOscillator(), g = audio.createGain(); o.type = 'sine'; o.frequency.value = freq; g.gain.setValueAtTime(.0001, now); g.gain.exponentialRampToValueAtTime(.055, now + .06); g.gain.exponentialRampToValueAtTime(.0001, now + 2.8); o.connect(g).connect(audio.destination); o.start(now); o.stop(now + 2.9); }
+        scene.addEventListener('loaded', () => {
+            const T = AFRAME.THREE, world = scene.object3D; const mat = (c, rough = 1) => new T.MeshStandardMaterial({ color: c, roughness: rough }); const stone = mat('#555856'), dark = mat('#303434'), wood = mat('#777772'), pale = mat('#a6a49d'), glass = mat('#8d9290', .3);
+            function box(parent, x, y, z, w, h, d, m) { const q = new T.Mesh(new T.BoxGeometry(w, h, d), m); q.position.set(x, y, z); parent.add(q); return q; } function ball(parent, x, y, z, r, m) { const q = new T.Mesh(new T.SphereGeometry(r, 16, 12), m); q.position.set(x, y, z); parent.add(q); return q; } function cylinder(parent, x, y, z, r, h, m) { const q = new T.Mesh(new T.CylinderGeometry(r, r, h, 10), m); q.position.set(x, y, z); parent.add(q); return q; }
+            world.add(new T.HemisphereLight(0xd7d5c9, 0x303331, 1.15)); const sun = new T.DirectionalLight(0xffe8bd, 1.4); sun.position.set(-3, 5, -3); world.add(sun); const lamp = new T.PointLight(0xe0d8c9, .55, 10); lamp.position.set(-2, 2.5, -2); world.add(lamp);
+            box(world, 0, -.08, 0, 8, .16, 8, stone); box(world, 0, 3.25, 0, 8, .15, 8, dark); box(world, 0, 1.6, -4, 8, 3.2, .15, dark); box(world, -4, 1.6, 0, .15, 3.2, 8, dark); box(world, 4, 1.6, 0, .15, 3.2, 8, dark); box(world, 0, 1.6, 4, 8, 3.2, .15, dark);
+            for (let x = -3.8; x < 4; x += .55)box(world, x, .012, 0, .012, .009, 8, dark);
+            box(world, -3, 1.95, -3.89, 1.35, 1.6, .05, wood); box(world, -3, 1.95, -3.85, 1.18, 1.42, .04, mat('#b9af99')); box(world, -3, 1.95, -3.8, .04, 1.43, .05, dark); box(world, -3, 1.95, -3.8, 1.18, .04, .05, dark);
+            box(world, -2.2, .32, -2, 2.45, .4, 1.55, wood); box(world, -2.2, .58, -2, 2.3, .16, 1.4, pale); box(world, -2.97, .72, -2, .48, .15, 1.05, glass); box(world, -1.67, .7, -2, 1.1, .1, 1.38, stone); box(world, -3.4, .72, -2, .12, 1.15, 1.6, wood);
+            const toy = new T.Group(); toy.position.set(-1.9, .82, -1.95); world.add(toy); box(toy, 0, 0, 0, .55, .08, .10, wood); box(toy, 0, .04, 0, .18, .05, .5, wood); box(toy, -.25, .09, 0, .05, .15, .16, wood);
+            box(world, 2, .48, -1.8, .95, .14, .95, wood); box(world, 2, 1.02, -2.22, .95, 1.02, .13, wood); for (const x of [1.62, 2.38]) for (const z of [-2.16, -1.44]) box(world, x, .23, z, .1, .46, .1, wood);
+            box(world, 3.25, .64, 0, 1.25, 1.28, 2.15, dark); box(world, 2.93, 1.32, 0, .68, .08, 2.12, wood); for (let i = 0; i < 14; i++)box(world, 2.88, 1.38, -.91 + i * .14, .38, .04, .12, pale); for (let i = 0; i < 13; i++)if (i % 7 !== 2 && i % 7 !== 6) box(world, 3.02, 1.41, -.84 + i * .14, .18, .06, .06, dark);
+            box(world, 0, 1.62, -3.89, 1.5, 1.8, .08, wood); box(world, 0, 1.62, -3.83, 1.31, 1.6, .04, glass); box(world, 0, 1.85, 3.88, 1.25, 2.45, .08, wood); cylinder(world, .42, 1.15, 3.8, .045, .1, pale).rotation.x = Math.PI / 2;
+            for (let i = 0; i < 14; i++) { const x = -3.7 + Math.random() * 7.4, z = -3.6 + Math.random() * 7.2; box(world, x, .03, z, .25 + Math.random() * .75, .015, .09 + Math.random() * .2, glass).rotation.y = Math.random() * 3; }
+            const targets = []; function dust(x, y, z, rx, ry, rz, kind) { const n = 420, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[3 * i] = (Math.random() * 2 - 1) * rx; a[3 * i + 1] = (Math.random() * 2 - 1) * ry; a[3 * i + 2] = (Math.random() * 2 - 1) * rz; } const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(a, 3)); const p = new T.Points(g, new T.PointsMaterial({ color: 0xc5c4bb, size: .035, transparent: true, opacity: .62, depthWrite: false })); p.position.set(x, y, z); world.add(p); const t = { pos: new T.Vector3(x, y, z), radius: Math.max(rx, ry, rz) + .3, cloud: p, n, progress: 0, kind, done: false }; targets.push(t); return t; }
+            const plane = dust(-1.9, .88, -1.95, .55, .18, .5, 'plane'), chair = dust(2, .75, -1.8, .52, .55, .45, 'chair'), piano = dust(2.9, 1.4, 0, .45, .16, 1, 'piano'), mirror = dust(0, 1.62, -3.75, .65, .75, .08, 'mirror'), door = dust(0, 1.3, 3.75, .55, 1, .08, 'door');
+            const ambientGeo = new T.BufferGeometry(), ambientArray = new Float32Array(750 * 3); for (let i = 0; i < 750; i++) { ambientArray[3 * i] = Math.random() * 7.8 - 3.9; ambientArray[3 * i + 1] = Math.random() * 3; ambientArray[3 * i + 2] = Math.random() * 7.8 - 3.9; } ambientGeo.setAttribute('position', new T.BufferAttribute(ambientArray, 3)); const ambient = new T.Points(ambientGeo, new T.PointsMaterial({ color: 0xb9b7ad, size: .018, transparent: true, opacity: .25, depthWrite: false })); world.add(ambient);
+            function figure(color, scale) { const group = new T.Group(), m = new T.MeshStandardMaterial({ color, transparent: true, opacity: .7, roughness: 1, depthWrite: false }); ball(group, 0, 1.34, 0, .17, m); box(group, 0, .93, 0, .37, .55, .2, m); box(group, -.12, .4, 0, .12, .55, .13, m); box(group, .12, .4, 0, .12, .55, .13, m); box(group, -.27, .96, 0, .12, .52, .13, m).rotation.z = -.22; const arm = box(group, .27, .96, 0, .12, .52, .13, m); arm.rotation.z = .22; group.scale.setScalar(scale); group.visible = false; world.add(group); return { group, m, arm }; }
+            const child = figure('#e7a465', .8), woman = figure('#83aab0', 1), reflection = figure('#bd8e9e', 1); child.group.position.set(-1.7, 0, -2); woman.group.position.set(2, 0, -1.8); reflection.group.position.set(0, 0, -3.45);
+            const memories = []; function reveal(t) { t.done = true; t.cloud.visible = false; let f = null; if (t.kind === 'plane') f = child; if (t.kind === 'chair') f = woman; if (t.kind === 'mirror') f = reflection; if (f) { f.group.visible = true; f.m.opacity = .7; memories.push({ f, kind: t.kind, time: 0 }); } if (t.kind === 'piano') { memories.push({ f: null, kind: 'piano', time: 0 }); } chime(({ plane: 523, chair: 392, piano: 330, mirror: 440 })[t.kind] || 440); }
+            let recovered = 0; function leave() { if (ended) return; ended = true; brushing = false; if (document.pointerLockElement) document.exitPointerLock(); const count = targets.filter(t => t.done && t.kind !== 'door').length; document.querySelector('#ending').textContent = count + ' of 4 memories were uncovered. The others are still here.'; say(''); if (scene.is('vr-mode')) scene.exitVR(); ending.classList.remove('hidden'); }
+            let lastStep = new T.Vector3(0, 0, 2.7), prints = []; const printMat = new T.MeshBasicMaterial({ color: 0x303331, transparent: true, opacity: .45, depthWrite: false, side: T.DoubleSide });
+            function footprint(x, z) { const p = new T.Mesh(new T.CircleGeometry(.09, 12), printMat); p.rotation.x = -Math.PI / 2; p.scale.set(.55, 1, 1); p.position.set(x, .025, z); world.add(p); prints.push(p); if (prints.length > 28) { const old = prints.shift(); world.remove(old); old.geometry.dispose(); } }
+            const dir = new T.Vector3(), cam = new T.Vector3(), hand = new T.Vector3(), side = new T.Vector3(), tmp = new T.Vector3(); let stepSide = 1;
+            window.dustTick = (time, dt) => {
+                if (!started || ended || !dt) return; head.getObject3D('camera').getWorldDirection(dir); dir.y = 0; dir.normalize(); if (dir.lengthSq() < .01) dir.set(0, 0, -1); side.set(-dir.z, 0, dir.x); let forward = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), strafe = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0); if (scene.is('vr-mode')) { if (Math.abs(stick.y) > .18) forward -= stick.y; if (Math.abs(stick.x) > .18) strafe += stick.x; } const r = rig.object3D.position; r.addScaledVector(dir, forward * dt * 1.5); r.addScaledVector(side, strafe * dt * 1.5); r.x = T.MathUtils.clamp(r.x, -3.6, 3.6); r.z = T.MathUtils.clamp(r.z, -3.6, 3.6); tmp.set(r.x, 0, r.z); if (tmp.distanceTo(lastStep) > .52) { footprint(r.x + side.x * .1 * stepSide, r.z + side.z * .1 * stepSide); stepSide *= -1; lastStep.copy(tmp); }
+                head.getObject3D('camera').getWorldPosition(cam); head.getObject3D('camera').getWorldDirection(dir); let active = null; for (const t of targets) { if (t.done) continue; let near = false; if (!scene.is('vr-mode') && brushing) { tmp.copy(t.pos).sub(cam); const distance = tmp.length(); const along = tmp.dot(dir); near = along > 0 && distance < 3.2 && Math.sqrt(Math.max(0, distance * distance - along * along)) < t.radius; } if (scene.is('vr-mode')) for (const controller of [left, right]) { if (controller.tracked) { controller.object3D.getWorldPosition(hand); if (hand.distanceTo(t.pos) < t.radius + .18) near = true; } } if (near) { active = t; t.progress = Math.min(1, t.progress + dt * (t.kind === 'door' ? .5 : .27)); t.cloud.geometry.setDrawRange(0, Math.floor(t.n * (1 - t.progress))); if (t.progress >= 1) { if (t.kind === 'door') { t.done = true; leave(); } else { reveal(t); recovered++; } } } }
+                if (!scene.is('vr-mode')) say(active ? (active.kind === 'door' ? 'Leave the room' : 'The dust lifts') : ''); ambient.rotation.y = Math.sin(time * .00008) * .025;
+                for (let i = memories.length - 1; i >= 0; i--) { const m = memories[i]; m.time += dt; if (m.kind === 'piano' && Math.floor(m.time * 2) !== Math.floor((m.time - dt) * 2) && m.time < 5) chime([261.63, 329.63, 392, 523.25][Math.floor(m.time * 2) % 4]); if (m.f) { const f = m.f; f.m.opacity = .7 * Math.min(1, Math.max(0, (15 - m.time) / 5)); if (m.kind === 'plane') { if (m.time < 5) { f.group.position.x = -1.7 + Math.sin(m.time * 1.4) * .7; f.group.position.z = -2 + Math.cos(m.time * 1.4) * .5; f.group.rotation.y = -m.time * 1.4; } else { f.group.rotation.y = Math.atan2(cam.x - f.group.position.x, cam.z - f.group.position.z); f.arm.rotation.z = -1.2; if (m.time > 8 && cam.distanceTo(f.group.position) < 1.3) m.time += dt * 2; } } } if (m.time >= 15) { if (m.f) m.f.group.visible = false; memories.splice(i, 1); } }
+            }; scene.setAttribute('dust-sim', '');
+        });
+    </script>
+</body>
+
+</html>
