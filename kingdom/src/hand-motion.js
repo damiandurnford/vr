@@ -5,6 +5,7 @@ export class HandFlickDetector {
     this.threshold=threshold; this.cooldown=cooldown; this.reset();
   }
   reset() {
+    this.rise={left:-Infinity,right:-Infinity};
     this.previous={left:null,right:null};
     this.lastFlick={left:-Infinity,right:-Infinity};
   }
@@ -24,6 +25,13 @@ export class HandFlickDetector {
       }
       this.previous[side]=new Vector3(center.x,center.y,center.z);
     }
+    for(const side of ['left','right']){
+      const hand=hands?.[side];
+      if(!(hand?.gesture==='POINT'||hand?.gesture==='OPEN'&&hand.open))this.rise[side]=-Infinity;
+      else if(flick.upSides.includes(side))this.rise[side]=time;
+    }
+    flick.jump=time-Math.min(this.rise.left,this.rise.right)<=180;
+    if(flick.jump)this.rise.left=this.rise.right=-Infinity;
     return flick;
   }
 }

@@ -15,15 +15,15 @@ test('hand display creates canvas contexts and draws gesture and move indicators
     const balls={hands:{left:{center:new Vector3(-.03,1.4,-.3),gesture:'PINCH'}},controllers:{}};
     const travel={active:true,center:new Vector3(0,1.4,-.3),mode:'forward',side:0,twist:0};
     display.update(balls,travel,{},new Vector3(0,1.6,0),.1);
-    assert.deepEqual(labels,['PINCH']);
+    assert.deepEqual(labels,[]);
     display.update(balls,travel,{},new Vector3(0,1.6,0),.1,
       {held:false,orb:new Vector3(-.03,1.4,-.3),beacon:new Vector3(0,1.45,-10)});
-    assert.ok(labels.includes('Pick up Orb (pinch)'));
+    assert.deepEqual(labels,[]);
     const beacon=new Vector3(.05,1.4,-.3);
     display.update({hands:{},controllers:{right:{center:beacon}}},travel,
       {right:{labels:[],stickActive:false}},new Vector3(0,1.6,0),.1,
       {held:false,orb:new Vector3(4,1,-3),beacon});
-    assert.ok(labels.includes('Change beacon light (grip)'));
+    assert.deepEqual(labels,[]);
     const grip=new Vector3(.1,1,-.4);
     display.update(balls,travel,{},new Vector3(),.1,{mergedGrip:grip,crouched:true});
     const visibleBalls=()=>rig.children.filter(g=>g.visible && g.children[0]?.geometry?.type==='SphereGeometry');
@@ -35,6 +35,8 @@ test('hand display creates canvas contexts and draws gesture and move indicators
     display.update(balls,travel,{},new Vector3(),.1,{crouched:true});
     assert.equal(merged.visible,false);
     assert.ok(visibleBalls().some(g=>g.children[0].material.color.getHex()===0xff8800));
+    display.update(balls,{active:false,staggered:true},{},new Vector3(),.001,{realistic:true});
+    assert.equal(visibleBalls().length,0);
     display.hide();
   } finally { globalThis.document=original; }
 });

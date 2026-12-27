@@ -1,3 +1,4 @@
+import {trainingCamp} from "./training.js";
 import {createSunGate} from './sun-gate.js';
 import {createValley} from './valley.js';
 import * as THREE from 'three';
@@ -80,6 +81,7 @@ export function createCourtyard(scene) {
   box(0,4.25,-25.05,7.2,.35,1.05,trim);
   const gate=createSunGate(scene);
   const valley=createValley(scene);
+  const cottage=valley.settlement.addHouse(9,18,-1,'Dawnwatch Cottage','home',4,7,7);
   for (let i=0;i<=10;i++) {
     const a=Math.PI*i/10;
     const stoneBlock=new THREE.Mesh(unitBox,material(i%2 ? trim : stone));
@@ -139,7 +141,7 @@ export function createCourtyard(scene) {
     return 0;
   }
   function blocked(x,z,feet,r=.27,height=1.65) {
-    if (gate.blocked(x,z,r)) return true;
+    if (cottage.blocked(x,z,r)||gate.blocked(x,z,r)) return true;
     if (z<-26) return valley.blocked(x,z,feet,r,height);
     if (x < -14.9+r || x > 14.9-r || (z < -24.9+r && Math.abs(x)>2.5-r) || z > 24.9-r) return true;
     for (const b of solids) {
@@ -160,7 +162,7 @@ export function createCourtyard(scene) {
   const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(.4), beaconMat);
   beacon.position.set(0,1.45,-10); group.add(beacon);
   // A freestanding bullseye gives the courtyard a clear archery practice target.
-  const targetX=4.2, targetZ=-18.2, targetY=1.65;
+  const targetX=-5.2, targetZ=-18.2, targetY=1.65;
   box(targetX,.18,targetZ,1.5,.36,1.1,trim,true);
   box(targetX,.92,targetZ,.14,1.5,.14,0x65472f,true);
   function targetDisk(radius,depth,color,zOffset) {
@@ -196,14 +198,7 @@ export function createCourtyard(scene) {
   }
   const orb = new THREE.Mesh(new THREE.SphereGeometry(.13,16,12), material(0xcca363));
   orb.position.set(-2, .14, 10); orb.castShadow=true; scene.add(orb);
-  scene.add(new THREE.HemisphereLight(0xf8e5c4,0x8297a8,2.0));
-  const sun = new THREE.DirectionalLight(0xffe2b6,2.5);
-  sun.position.set(-10,22,9); sun.castShadow=true;
-  sun.shadow.mapSize.set(1024,1024);
-  Object.assign(sun.shadow.camera,{left:-30,right:30,top:30,bottom:-30,near:1,far:75});
-  sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.bias=-.0004; sun.shadow.normalBias=.035;
-  scene.add(sun);
+  trainingCamp(group,box,material);
   for (const [color, transforms] of boxBatches) {
     const batch=new THREE.InstancedMesh(unitBox,material(color),transforms.length);
     transforms.forEach(([x,y,z,w,h,d],i) => {
@@ -211,5 +206,5 @@ export function createCourtyard(scene) {
     });
     batch.castShadow=true; batch.receiveShadow=true; group.add(batch);
   }
-  return { floorHeight, blocked, toggleBeacon, orb, gate, valley, surfaces:[...group.children,orb,...gate.surfaces,...valley.surfaces] };
+  return { cottage, floorHeight, blocked, toggleBeacon, orb, gate, valley, surfaces:[...group.children,orb,...gate.surfaces,...valley.surfaces] };
 }

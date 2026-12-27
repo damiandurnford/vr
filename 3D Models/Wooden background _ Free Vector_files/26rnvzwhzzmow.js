@@ -1,0 +1,4 @@
+;!function(){try { var e="undefined"!=typeof globalThis?globalThis:"undefined"!=typeof global?global:"undefined"!=typeof window?window:"undefined"!=typeof self?self:{},n=(new e.Error).stack;n&&((e._debugIds|| (e._debugIds={}))[n]="2e9406c7-e6cd-2340-effa-1212d4836b49")}catch(e){}}();
+(globalThis.TURBOPACK||(globalThis.TURBOPACK=[])).push(["object"==typeof document?document.currentScript:void 0,831517,o=>{"use strict";var l=o.i(49786),e=o.i(659638),t=o.i(9733),i=o.i(166101),r=o.i(571867);let s=()=>(0,i.jsx)("div",{"data-cy":"all-tools-popover",children:(0,i.jsx)(r.AllToolsLauncher,{})});o.s(["AllToolsPopoverProvider",0,()=>{let o=(0,l.useSetAtom)(t.allToolsPopoverContentAtom);return(0,e.useEffect)(()=>(o(()=>s),()=>{o(null)}),[o]),null}],831517)},613036,function(o){o.n(o.i(831517))}]);
+
+//# debugId=2e9406c7-e6cd-2340-effa-1212d4836b49

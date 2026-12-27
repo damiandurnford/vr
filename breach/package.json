@@ -1,0 +1,1 @@
+{"name":"breach","private":true,"type":"module","scripts":{"start":"python3 -m http.server 8080 --bind 127.0.0.1","test":"node mission.mjs","quest":"node https.mjs"},"dependencies":{"playwright-core":"^1.66.1","three":"^0.180.0"}}

@@ -109,7 +109,7 @@ function wheelDoor(wall,group,depth,paint) {
     }
     leaf.prism(circle(r,y,.33,24),s*.072,.06,brass);
     leaf.prism(circle(r,y,.23,16),s*.104,.024,iron);
-    leaf.prism(circle(r,y,.117,12),s*.146,.104,brass);
+
   }
   leaf.finish('Round door',hinge);
   return {hinge,inset};
@@ -136,7 +136,7 @@ function entry(wall,group,{id,depth,roundDoor,wheel},paint) {
       for(const x of [.12,.48,1.18,1.55]) leaf.box(x,y,side*.08,.052,.052,.027,brass,PI/4);
     }
     leaf.box(1.44,1.18,side*.073,.17,.27,.046,iron);
-    leaf.prism(circle(1.44,1.18,.081,8),side*.122,.094,brass);
+
     leaf.box(.85,1.42,.058*side,.37,.37,.03,iron,PI/4);
     leaf.box(.85,1.42,.078*side,.29,.29,.02,brass,PI/4);
     leaf.box(.85,1.42,.093*side,.2,.2,.02,paint,PI/4);
@@ -315,5 +315,13 @@ export function buildShell(group,spec) {
   wall.box(0,h+1.94,-depth/2+.58,.96,.2,.94,timber);
   wall.finish(name,group);
   glass.finish('Glass',group,glazing);
+  const handle=batch();
+  for(const s of sides){
+    handle.prism(circle(0,0,.053,12),s*.12,.14,brass);
+    handle.box(-.125,0,s*.18,.29,.043,.046,brass);
+    handle.box(-.246,0,s*.16,.044,.048,.083,brass);
+  }
+  const lever=handle.finish('Lever',hinge);
+  lever.position.set(spec.wheel?2.05:1.44,1.18,0);
   return hinge;
 }

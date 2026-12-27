@@ -16,9 +16,22 @@ export function classifyGesture(extension, pinchDistance) {
   const extended=extension.map(v => v>1.55), curled=extension.map(v => v<1.45);
   if (pinchDistance<.035 && (extension[0]>1.35 || !curled.slice(1).every(Boolean))) return 'PINCH';
   if (curled.every(Boolean)) return 'FIST';
-  if (extended[0] && curled.slice(1).every(Boolean)) return 'POINT';
+  if (extended[0] && curled[2] && curled[3]) return extended[1]?'STOP':'POINT';
   if (extended.every(Boolean)) return 'OPEN';
   return 'OPEN';
+}
+
+// Curl the middle finger from a two-finger stop toward a one-finger point.
+export function pointSpeed(extension,base,joint,tip){
+  // A slight bend changes the joint angle before the tip moves much toward the wrist.
+  if(base&&joint&&tip&&extension[1]>1.3){
+    const lower=joint.clone().sub(base),upper=tip.clone().sub(joint);
+    if(lower.lengthSq()>.0001&&upper.lengthSq()>.0001){
+      return Math.max(MathUtils.smoothstep(lower.angleTo(upper),.24,1.75),
+        MathUtils.smoothstep(1.55-extension[1],0,.42));
+    }
+  }
+  return MathUtils.smoothstep(1.55-extension[1],0,.42);
 }
 
 function position(pose) {
@@ -58,11 +71,15 @@ function readHand(frame, source, reference) {
   for (const name of jointNames) joint(name);
   const jointPositions={};
   for(const name in joints) if(joints[name]) jointPositions[name]=position(joints[name]);
+  let gesture=classifyGesture(extension,pinchDistance);
+  const pace=pointSpeed(extension,jointPositions['middle-finger-phalanx-proximal'],
+    jointPositions['middle-finger-phalanx-intermediate'],jointPositions['middle-finger-tip']);
+  if(gesture==='STOP'&&pace>.01)gesture='POINT';
   return {
     joints:jointPositions,
     center:position(wrist).lerp(position(knuckle),.65),
     orientation:orientation(wrist),pointDirection,palm,across,fingersOut,pinchPoint:thumb && index ? position(thumb).lerp(position(index),.5) : null,indexTip:index && position(index),
-    pinchDistance,open,gesture:classifyGesture(extension,pinchDistance)
+    pinchDistance,open,pace,gesture
   };
 }
 
@@ -80,6 +97,20 @@ export function readInputBalls(frame, reference, sources) {
     }
   }
   return {hands,controllers};
+}
+
+// Compare horizontal reach along the headset heading, independent of pitch.
+export function sideBySide(left,right,viewer){
+  const forward=new Vector3(0,0,-1);
+  if(viewer)forward.applyQuaternion(new Quaternion().copy(viewer.transform.orientation));
+  forward.y=0;
+  if(forward.lengthSq()<.001)return false;
+  forward.normalize();
+  const dx=right.x-left.x,dz=right.z-left.z;
+  const depth=Math.abs(dx*forward.x+dz*forward.z);
+  const width=Math.abs(dx*forward.z-dz*forward.x);
+  // Allow small tracking offsets, but reject even close fore-and-aft grips.
+  return depth<=.12 && depth<=Math.max(.025,width);
 }
 
 // Point with one tracked hand to travel. Point with both hands to average their directions.
@@ -103,11 +134,12 @@ export class MoveMode {
     direction.y=0;
     if (direction.lengthSq()<.02) return null;
     direction.normalize();
-    const forward=direction.dot(facing), lateral=direction.dot(right);
+    const pace=Math.min(...pointers.map(p=>p.pace??1));
+    const forward=direction.dot(facing)*pace, lateral=direction.dot(right)*pace;
     const centers=['left','right'].map(side=>hands[side]?.center ?? controllers[side]?.center).filter(Boolean);
     const center=centers.length===2 ? centers[0].clone().lerp(centers[1],.5) : centers[0]?.clone() ?? pointers[0].center?.clone() ?? null;
-    const sprint=pointers.length>0 && centers.length===2 && centers[0].distanceTo(centers[1])<.25;
-    return {active:true,mode:'point',side:Math.abs(lateral)>.12 ? Math.sign(lateral) : 0,
+    const sprint=pace===1 && centers.length===2 && centers[0].distanceTo(centers[1])<.25;
+    return {active:true,precision:pace<1,mode:'point',side:Math.abs(lateral)>.12 ? Math.sign(lateral) : 0,
       forward:this.walking ? 0 : forward,lateral:this.walking ? 0 : lateral,twist:0,cadence:0,
       paused:this.walking,sprint:!!sprint && !this.walking,center};
   }
@@ -124,6 +156,10 @@ export class MoveMode {
       if (this.stillTime>.2) this.walking=false;
     }
     this.lastHead=head.clone();
+    if(hands.left?.gesture==='STOP'||hands.right?.gesture==='STOP')return {...idle,stop:true};
+    const left=hands.left?.center??controllers.left?.center;
+    const right=hands.right?.center??controllers.right?.center;
+    if(left&&right&&!sideBySide(left,right,viewerPose))return {...idle,staggered:true};
     return this.pointTravel(viewerPose,hands,controllers) ?? idle;
   }
 }

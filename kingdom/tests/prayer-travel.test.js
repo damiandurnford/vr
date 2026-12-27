@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Quaternion, Vector3 } from 'three';
-import { MoveMode, readInputBalls, SPRINT_MULTIPLIER, classifyGesture } from '../src/prayer-travel.js';
-import { TurnControl, stickAxis, buttonLabels } from '../src/vr-controls.js';
+import { MoveMode, readInputBalls, SPRINT_MULTIPLIER, classifyGesture, pointSpeed } from '../src/prayer-travel.js';
+import { TurnControl, stickAxis } from '../src/vr-controls.js';
 
 function viewer(x=0) {
   return {transform:{position:new Vector3(x,1.65,0),orientation:new Quaternion()}};
@@ -83,13 +83,47 @@ test('smooth turn scales with time and snap turn rearms after release',()=>{
   turn.angle(0,.02,'snap');
   assert.ok(turn.angle(-1,.02,'snap')>0);
 });
-test('controller indicators report remapped buttons and stick axes',()=>{
-  const buttons=Array.from({length:6},()=>({pressed:false}));
-  buttons[3].pressed=true; buttons[4].pressed=true; buttons[5].pressed=true;
-  const pad={axes:[0,0,.8,-.8],buttons};
+test('controller stick axes are read without on-screen labels',()=>{
+  const pad={axes:[0,0,.8,-.8]};
   assert.ok(stickAxis(pad,0)>0 && stickAxis(pad,1)<0);
-  assert.deepEqual(buttonLabels(pad,'left',false),['SPRINT','INVENTORY','BOW']);
-  assert.deepEqual(buttonLabels(pad,'right',true),['CROUCH','JUMP','SWORD']);
-  assert.deepEqual(buttonLabels(pad,'left',false,'SHIELD'),['SPRINT','INVENTORY','SHIELD']);
-  assert.deepEqual(buttonLabels(pad,'right',false,'ARROW'),['STAND','JUMP','B']);
+});
+
+test('staggered hands stop travel and sprint even after turning the head',()=>{
+  const mode=new MoveMode(),pose=viewer();
+  pose.transform.orientation.setFromAxisAngle(new Vector3(0,1,0),Math.PI/2);
+  const left={center:new Vector3(-.4,1.4,0),gesture:'POINT',pointDirection:new Vector3(-1,0,0)};
+  const right={center:new Vector3(-.44,1.45,.13)};
+  const step=()=>mode.update(pose,{left,right},{},.02);
+  assert.ok(step().sprint);
+  for(const [x,z] of [[-.5,.01],[-.7,.21]]){
+    right.center.set(x,1.4,z);
+    const result=step();
+    assert.ok(result.staggered&&!result.active&&!result.sprint);
+    assert.equal(result.center,null);
+    assert.equal(result.forward,0);
+  }
+  right.center.set(-.42,1.4,.15);
+  assert.ok(step().active);
+});
+
+test('a two-finger stop overrides the other pointer and gradual travel suppresses sprint',()=>{
+  const left={center:new Vector3(-.05,1.4,-.4),gesture:classifyGesture([1.9,1.8,1,1],.07),pointDirection:new Vector3(0,0,-1)};
+  const right={...left,center:new Vector3(.05,1.4,-.4),gesture:'POINT'};
+  const mode=new MoveMode();
+  assert.equal(run(mode,{left,right}).stop,true);
+  left.gesture='POINT';left.pace=.2;
+  const slow=run(mode,{left,right});
+  assert.equal(slow.forward,.2);
+  assert.equal(slow.sprint,false);
+  left.pace=1;
+  assert.ok(run(mode,{left,right}).sprint);
+});
+
+test('a small middle joint bend allows fine travel before the fingertip reaches the palm',()=>{
+  const pace=angle=>pointSpeed([1.8,1.8,1,1],new Vector3(),new Vector3(0,0,-.04),
+    new Vector3(0,.045*Math.sin(angle),-.04-.045*Math.cos(angle)));
+  assert.equal(pace(.1),0);
+  assert.ok(pace(.5)>0&&pace(.5)<.15);
+  assert.ok(pace(1)>pace(.5));
+  assert.equal(pointSpeed([1.8,1,1,1]),1);
 });

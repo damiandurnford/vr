@@ -1,3 +1,7 @@
+import {walkTo} from './footpaths.js';
+import {readingTime} from './greeting.js';
+import {routine,retireHunter} from './routines.js';
+import {createJourney,sites} from './journey.js';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -15,19 +19,19 @@ function build(parent,x=0,y=0,z=0) {
   }
   function finish(){
     const obj=new T.Mesh(mergeGeometries(list),cloth);
-    parent.add(obj);obj.position.set(x,y,z);
+    obj.castShadow=true;parent.add(obj);obj.position.set(x,y,z);
     list.forEach(g=>g.dispose());return obj;
   }
   return {part,finish};
 }
-const names=['Una','Fenna','Roan','Mara','Oren','Elin','Bryn','Asta','Tor','Runa','Dag','Iris','Kell','Freya','Ivar','Linn','Edda'];
+const names=['Una','Fenna','Roan','Mara','Oren','Elin','Bryn','Asta','Tor','Runa','Dag','Iris','Kell','Freya','Ivar','Linn','Edda','Alden','Nessa','Sorin','Maeve','Hale','Rune'];
 const lines=[
   ['Hunter','Three wolves stalk the fork. Bring them down and return to me. Aim when the ring turns green.'],
   ['Weaver','See that gold on my hem? Birch bark from across the river. We dye the yarn here in autumn.'],
   ['Smith','The guard on your blade is brass. Strike twice to down a wolf, or bash it with a shield first.'],
   ['Courier','Will you take my letter to Runa in Mistwatch? Cross the timber bridge and follow the north road.'],
   ['Fisher','Take the west path past our market. It curls around the shore of Mirror Lake.'],
-  ['Baker','A warm oatcake for the road? Rest here for a moment.'],
+  ['Shopkeeper','A warm oatcake for the road? Rest here for a moment.'],
   ['Warden','The old trail beyond the bridge splits at the pines. Keep left for Mistwatch.'],
   ['Innkeeper','Welcome to the Copper Hart. Sit by the fire and try our warm spiced cider.'],
   ['Orchard keeper','Meet me behind the striped market stall for an apple. A coin buys a full recovery.'],
@@ -35,16 +39,16 @@ const lines=[
   ['Healer','Take this starwort salve. It will soothe those bites before you head back into the hills.'],
   ['Innkeeper','Come in from the wind. Warm broth and a seat by the fire are yours.'],
   ['Shepherd','The wolves chase anything that runs. Stand your ground and face them with a shield.'],
-  ['Bard','There is a verse for every traveller on this road. What shall yours be?'],
+  ['Shopkeeper','There is a verse for every traveller on this road. What shall yours be?'],
   ['Carpenter','I laid the last board of the bridge. The high water nearly took my hammer.'],
   ['Scout','The road east loops south to the smaller lake. Watch the trees at the bend.'],
   ['Fruit seller','Look for me at the striped market stall. A fresh apple will restore your health.']
 ];
 function villager(scene,i,x,z) {
   const group=new T.Group();scene.add(group);group.position.set(x,0,z);
-  const woman=i===0||i===16||i%2===1, skin=[0xc78d69,0xe3af8d,0x965f45,0xd99b73][(i*5+Math.floor(i/3))%4];
+  const woman=i===0||i===16||i===18||(i%2===1&&i!==17), skin=[0xc78d69,0xe3af8d,0x965f45,0xd99b73][(i*5+Math.floor(i/3))%4];
   const dress=[0x2a5954,0x9d394e,0x244160,0x386477,0x43453b,0x74446d,0x304336,0x8d5032,0x34505a][i%9];
-  const hair=[0x422419,0xa34622,0x271c1b,0xd7a553,0x67412e,0x302535,0x777370][i%7];
+  const hair=i===17?0xe3d8be:[0x422419,0xa34622,0x271c1b,0xd7a553,0x67412e,0x302535,0x777370][i%7];
   const belt=0x442a24, trim=0xe6b562, bare=woman && i!==0;
   const body=build(group),p=body.part,boots=[];
   for(const s of [-1,1]) {
@@ -132,16 +136,10 @@ function schedule(c,settlement) {
       if(b.progress<.95)return false;
     }
     c.selling=false;
-    const dx=target.x-pos.x,dz=target.z-pos.z,d=Math.hypot(dx,dz);
-    if(d>.001)c.turn=Math.atan2(dx,dz);
-    const stride=dt*(1.02+.045*index);
-    if(d<=stride) {
-      pos.set(target.x,0,target.z);
+    if(walkTo(c,target,dt*(1.02+.045*index))){
       step=next;wait=target.wait||0;c.selling=!!target.sell;
       if(c.selling)c.turn=-market*Math.PI/2;
       if(!step)c.turn=b.sign*Math.PI/2;
-    } else {
-      pos.x+=stride*dx/d;pos.z+=stride*dz/d;
     }
     if(b.inside(pos.x,pos.z))b.occupants.add(c.i);
     else b.occupants.delete(c.i);
@@ -149,59 +147,101 @@ function schedule(c,settlement) {
   };
 }
 
-export function createPeople(scene,settlement) {
+export function createPeople(scene,settlement,journey=createJourney()) {
   const cast=[villager(scene,0,-1.55,-32)];
   for(const [cx,cz] of [[-22,-66],[32,-111]]) {
     for(const side of [-1,1]) for(const z of [-9,-4,4,9]) cast.push(villager(scene,cast.length,cx+side*(Math.abs(z)>6?3.2:2.65),cz+z));
   }
   if(settlement)for(const c of cast.slice(1))schedule(c,settlement);
-  let coins=5;
+  const guests=[
+    [sites.elder,()=>journey.elder()],
+    [[141,208],()=>journey.guard()],
+    [[-151,170],()=>({title:'Sorin · Keeper of the wood',text:'The temple bells used to warn us of nightfall. The last bell sank into the fen.'})],
+    [[163,75],()=>journey.buy('Maeve · Seabrook')],
+    [[132,111],()=>({title:'Hale · Highmarket',text:'Take the southern road to the lighthouse. Boats are still moored for the winter.'})],
+    [[85,221],()=>({title:'Rune · Traveller',text:'Ravenfield lies east, between the golden fields.'})]
+  ];
+  guests.forEach(([[x,d]],j)=>{
+    const c=villager(scene,17+j,x, -d);
+    if(j===0){
+      settlement?.buildings[12].occupants.add(17);
+      c.turn=-Math.PI/2;
+    }else if(j===5){
+      let elapsed=0;
+      c.walk=dt=>{
+        elapsed+=dt;
+        walkTo(c,{x:x+Math.sin(elapsed*.14)*9,z:-d},dt*1.4);
+        return true;
+      };
+    }
+    cast.push(c);
+  });
+  for(const c of cast){
+    c.neighbours=cast;
+    c.blocked=settlement?.pathBlocked;
+  }
   let kills=0,letter=0,paid=false;
   function talk(i) {
+    if(i>=17)return guests[i-17][1]();
     let [role,text]=lines[i];
-    if(i===0 && kills>=3) { text='The road is safe. Take my thanks and this healing draught, Wolfbane.'; paid=true; }
+    const clue=journey.hear(role);
+    if(clue)return {...clue,title:names[i]+' · '+clue.title};
+    if(i===0 && kills>=3) {
+      if(paid)text='Thank you for keeping the road to Brackenford safe.';
+      else if(!journey.reward())text='Make room in your pack and come back for Wolfbane.';
+      else {
+        text='Wolfbane, a healing draught, is in your pack. I’m heading home to Brackenford.';
+        paid=true;retireHunter(cast[0]);
+      }
+    }
     else if(i===0 && kills) text='Keep watch at the fork and on the west road. Wolves defeated: '+kills+' / 3.';
     if(i===3 && !letter) letter=1;
     if(i===9 && letter>=2)text="You have my thanks for delivering the letter. Take my reply to Mara in Brackenford.";
     if(i===9 && letter===1){letter=2;text='My sister is safe! Thank you. Tell Mara the archives are open to her again.';}
     if(i===3 && letter>=2){letter=3;text='The archives are open? At last! Have some honeybread for the return journey.';}
-    return {title:names[i]+' · '+role,text,heal:[5,7,10,11].includes(i)||i===0&&paid||i===3&&letter===3};
+    return {title:names[i]+' · '+role,text,heal:[5,7,10,11].includes(i)||i===3&&letter===3};
   }
-  function near(pos,dir,range) {
+  function near(pos,dir,range,greeting=false) {
     let best=null;
-    for(const {group,i,selling} of cast) {
+    for(const c of cast) {
+      const {group,i,selling,trip,origin}=c;
+      if(trip||origin)continue;
       const point=group.position.clone();point.y=1.35;
       const delta=point.clone().sub(pos),dist=delta.length();
       if(dist>range || (dir && delta.dot(dir)<dist-.16)) continue;
       if(settlement?.buildings.some(b=>b.inside(pos.x,pos.z)!==b.inside(point.x,point.z)))continue;
       range=dist;
-      if(selling) {
-        best={label:'Apple · 1 coin',interact(){
-          const title=names[i]+' · Market';
-          if(!coins)return {title,text:'Out of coins? Hunt wolves for the bounty.'};
-          coins--;
-          return {title,text:'A fresh apple! Health restored. Coins left · '+coins,heal:true};
+      if(!greeting&&(selling||i===20))best={group,label:'Apple · 1 coin',interact:()=>journey.buy(names[i]+' · Market')};
+      else {
+        const role=lines[i]?.[0];
+        const clue=journey.stage===0&&['Shopkeeper','Innkeeper','Smith'].includes(role);
+        best={group,label:clue?'Ask '+role:'Talk to '+names[i],interact(){
+          const reply=i===20?{title:names[i],text:'Good day! A fresh apple costs one coin.'}:talk(i);
+          if(greeting)reply.text='Hello! '+reply.text;
+          c.conversing=readingTime(reply.text);
+          return reply;
         }};
-        continue;
       }
-      best={label:'Talk to '+names[i],interact:()=>talk(i)};
     }
     return best;
   }
   return {
     near,
-    wolfKilled(){kills++;coins++;return {title:'The North Road',text:kills===3?'Return to Una at the gate for your reward.':'Wolves defeated · '+kills};},
-    update(dt,player,time){
+    wolfKilled(){kills++;journey.bounty();return {title:'The North Road',text:kills===3?'Return to Una at the gate for your reward.':'Wolves defeated · '+kills};},
+    update(dt,player,time,night=false,wolves){
       for(const c of cast) {
         const {group,head,tail,torso,i}=c;
-        const walking=c.walk?.(dt);
+        c.conversing=Math.max(0,(c.conversing||0)-dt);
+        if(c.conversing&&(night||wolves?.threat(group.position)||group.position.distanceToSquared(player)>36))c.conversing=0;
+        c.dt=dt;c.waiting=false;c.detour=Math.max(0,(c.detour||0)-dt);
+        const walking=!c.conversing&&routine(c,dt,night,settlement,paid,wolves)&&!c.waiting;
         const delta=player.clone().sub(group.position);
         group.visible=delta.lengthSq()<42*42;
-        if(!group.visible)continue;
-        const swing=walking ? .38*Math.sin(time*.009+i) : 0;
+        if(!group.visible||c.trip?.pose>0)continue;
+        const swing=walking ? (c.origin?.68:.38)*Math.sin(time*(c.origin?.016:.009)+i) : 0;
         c.boots[0].rotation.x=swing;c.boots[1].rotation.x=-swing;
         torso.position.y=.065*swing*swing;
-        const facing=!walking&&delta.lengthSq()<42?Math.atan2(delta.x,delta.z):c.turn;
+        const facing=!c.origin&&!c.trip&&!walking&&!c.waiting&&delta.lengthSq()<42?Math.atan2(delta.x,delta.z):c.turn;
         const error=facing-group.rotation.y, rate=Math.atan2(Math.sin(error),Math.cos(error))*3;
         group.rotation.y+=rate*dt;
         const phase=time*.002+i*3;
@@ -241,7 +281,7 @@ function wolf(scene,x,z,i) {
     leg.part(dark,0,-.59,.036,.067,.059,.107);
     legs.push(leg.finish());
   }
-  return {group,mesh,legs,home:group.position.clone(),hp:40,cool:0,phase:i,dead:0};
+  return {group,mesh,legs,home:group.position.clone(),hp:40,cool:0,clock:0,retreat:0,offset:i*2,phase:i,dead:0};
 }
 function pineEar(){return new T.ConeGeometry(1,2,7);}
 export function createWolves(scene,world,onKill,onDamage){
@@ -258,6 +298,15 @@ export function createWolves(scene,world,onKill,onDamage){
   }
   return {
     surfaces:[...targets.keys()],
+    blocked:(x,z)=>world.blocked(x,z,0,.2,1.7),
+    threat(p){
+      let closest=null,range=6*6;
+      for(const w of pack){
+        const d=p.distanceToSquared(w.group.position);
+        if(w.hp>0&&d<range){closest=w.group.position;range=d;}
+      }
+      return closest;
+    },
     hit(obj,v){const w=targets.get(obj);return w && strike(w,v.length()*2.2);},
     melee(origin,dir,range,damage){
       for(const w of pack){
@@ -289,14 +338,31 @@ export function createWolves(scene,world,onKill,onDamage){
         if(!group.visible) continue;
         const chase=head.z<-29 && distance<14 && head.distanceTo(home)<21 &&
           !townsSafe(head);
-        if(!chase)delta.copy(home).sub(pos);
-        const moving=delta.length()>(chase?1.28:.1);
-        if(delta.length()>.01) group.rotation.y=Math.atan2(delta.x,delta.z);
+        w.clock+=dt;
+        const retreat=w.retreat>0;
+        w.retreat-=dt;
+        if(!chase&&!retreat){
+          const t=w.clock*.53+w.offset;
+          delta.set(home.x+4.2*Math.sin(t)-pos.x,0,home.z+2.8*Math.sin(t*2)-pos.z);
+        }
+        const moving=retreat||delta.length()>(chase?1.28:.08);
+        if(delta.length()>.01)group.rotation.y=Math.atan2(delta.x,delta.z);
         if(moving){
-          delta.normalize().multiplyScalar(dt*(chase?2.25:1.4));
-          if(!world.blocked(pos.x+delta.x,pos.z+delta.z,pos.y,.2,1)) pos.add(delta);
-          w.phase+=dt*10;
-        }else if(chase && w.cool<=0){w.cool=1.55;onDamage(14,pos);}
+          if(retreat)delta.copy(w.escape);
+          else if(chase&&distance>2.5)delta.applyAxisAngle(T.Object3D.DEFAULT_UP,.65*Math.sin(w.clock*3+w.home.x));
+          const speed=retreat?3.8:chase?(distance<3?4.3:2.95):1.95;
+          delta.normalize().multiplyScalar(dt*speed);
+          for(const angle of [0,.9,-.9]){
+            const step=delta.clone().applyAxisAngle(T.Object3D.DEFAULT_UP,angle);
+            if(!world.blocked(pos.x+step.x,pos.z+step.z,pos.y,.2,1)){pos.add(step);break;}
+          }
+          w.phase+=dt*speed*4;
+        }else if(chase && w.cool<=0){
+          w.cool=1.8;w.retreat=.86;
+          w.escape=delta.lengthSq()?delta.normalize().negate():new T.Vector3(0,0,-1);
+          onDamage(14,pos);
+        }
+        mesh.rotation.x=chase?.09+.06*Math.cos(w.phase):.045*Math.sin(w.phase);
         pos.y=world.floorHeight(pos.x,pos.z);
         mesh.position.y=.021*Math.sin(w.phase*2);
         legs.forEach((leg,j)=>leg.rotation.x=moving?Math.sin(w.phase)*(j===0||j===3?1:-1)*.45:0);

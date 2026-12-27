@@ -36,7 +36,7 @@ In tracked-hand mode, a closed fist shows the weapon assigned to that hand. Outs
 - Hands brought together without a pointing gesture do not activate travel or display the green direction ball.
 - Joystick movement overrides Point Motion. Show a small white indicator for active joystick input. Show hand gesture labels and icons for pinch, point, fist and open.
 - Keep pinch recognition active as a distinct gesture. Use OPEN for an extended neutral hand pose, without adding a separate relaxed gesture. A fist equips the weapon for that hand. Open or pinch stows it except for right-hand archery. Pointing after a fist keeps the weapon equipped for travel.
-- Face both open palms toward yourself to open Inventory. Keep the left palm facing you while selecting. Tap a card with your right index finger or point and pinch to highlight a selection. Turn the left palm away to close. Point travel pauses during selection. Cards are previews only.
+- Face both open palms toward yourself to open Inventory. Keep the left palm facing you while selecting. Tap a card with your right index finger or point and pinch to highlight a selection. Turn the left palm away to close. Point travel pauses during selection. Choosing Apple restores health in VR. Choose Map and spread both hands to unfold it. Pinch both hands together to put it away.
 
 Touch the equipped sword with your open left hand to merge the hand indicators into a larger green ball at the grip. The right hand alone controls sword orientation. Pinch with the left hand or pull it away to release support. On desktop, hold E with an arrow nocked. Release when the ring turns green for gravity compensation. Red indicates overdraw.
 - Only flicking a fully open hand upward jumps. The Point Motion indicator turns orange while crouched. Pinch both hands and flick down to crouch, then pinch both and flick up to stand. Pointing movement stays available while crouched and sprint is disabled.
@@ -102,3 +102,10 @@ Start facing the sun seal. Use E, Q, a mouse click or Interact to turn it. In VR
 - After v0.2.9, release v0.3.0. Roll a patch of 9 into the next minor version.
 - Keep Una at the gate. Other villagers travel between buildings and market stalls. Players start with five coins, earn one per wolf and can spend one on a healing apple.
 - Both towns have a tavern and shop. Brackenford has the blacksmith and Mistwatch has the carpenter. Businesses and exits always open. Use Interact to knock at a home.
+
+
+## v0.2.2 · The Forgotten Valley
+
+- Press I or tap Inventory. Choose Apple, then use either red Eat Apple control, E or a click. The pack starts with one apple. Map opens the chart. Click the chart to zoom and use Escape, I or the close button to return.
+- With controllers press X, move the right stick sideways and press the right trigger to select a card. Spread the controllers to unfold the map. Press X to close.
+- Ask an innkeeper, a smith and a shopkeeper about the valley. Find Alden at Moon Lodge in northern Mistwatch. Take the chart from his chest and follow the marked mountain route. After crossing, head east to Ravenfield or west to the woods. Inventory shows the current objective. Discoveries, items and progress last until reload.

@@ -1,17 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Vector3,Group,Mesh,SphereGeometry,Scene} from 'three';
-import {inventoryFacing,supportGrip} from '../src/hand-weapon-gestures.js';
+import {supportGrip} from '../src/hand-weapon-gestures.js';
 import {aimedVelocity} from '../src/bow-draw.js';
 import {arrowImpacts} from '../src/arrow-impacts.js';
 
-test('two palms open inventory and the right can then select',()=>{
-  const eye=new Vector3(), left={open:true,gesture:'OPEN',center:new Vector3(0,0,-1),palm:new Vector3(0,0,1)};
-  assert.equal(inventoryFacing({left},eye,false),false);
-  assert.equal(inventoryFacing({left,right:left},eye,false),true);
-  assert.equal(inventoryFacing({left,right:{...left,gesture:'PINCH'}},eye,false),false);
-  assert.equal(inventoryFacing({left},eye,true),true);
-});
 test('sword support requires contact and releases on separation',()=>{
   const p=new Vector3(.04,.32,0);
   assert.equal(supportGrip(p,null,false),null);

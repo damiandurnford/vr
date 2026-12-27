@@ -7,6 +7,8 @@ export function normalizeStick(dx,dy,radius,deadZone=.12) {
 }
 
 const weaponIcons={
+  torch:'<path d="M13 16h6l-2 14h-2zM11 17h10"/><path fill="currentColor" d="M16 15Q7 12 13 5L15 9 18 1Q25 12 16 15Z"/>',
+  empty:'<circle cx="16" cy="16" r="11"/><path d="M8 24 24 8"/>',
   bow:'<path d="M3 5Q12 17 27 29" stroke-width="1.3"/><path d="M3 5C13 8 15 1 22 10S25 21 27 29" stroke-width="3"/><path d="M6 26 26 6" stroke-width="2.5"/><path fill="currentColor" stroke="none" d="M20 6 30 2 26 12ZM3 25l6-6 1 4 4 1-6 6-1-4z"/>',
   arrow:'<path stroke-width="2.7" d="M6 26 24 8"/><path fill="currentColor" stroke="none" d="M17 7 30 2 25 15 23 9ZM2 24l7-7 1 5-7 7zm2 6 7-7 5 1-7 6Z"/>',
   sword:'<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M10 17 23 4 30 2 28 9 15 22ZM14 18 26 6 16 19Z"/><path stroke-width="3.5" d="M7 15 17 25M5 27 11 21"/><circle cx="4.5" cy="27.5" r="2" fill="currentColor"/>',

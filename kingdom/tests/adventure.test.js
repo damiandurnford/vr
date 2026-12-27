@@ -46,10 +46,10 @@ test('the hunter recognizes kills, a full-draw arrow defeats a wolf once',()=>{
   assert.match(hunter.interact().text,/1 \/ 3/);
 });
 
-test('all fourteen buildings have finite geometry, glass and passable hinged entrances',()=>{
+test('all thirty buildings have finite geometry, glass and passable hinged entrances',()=>{
   const valley=createValley(new Scene());
   const {settlement}=valley;
-  assert.equal(settlement.buildings.length,14);
+  assert.equal(settlement.buildings.length,30);
   for(const b of settlement.buildings) {
     b.group.traverse(obj=>{
       if(obj.isMesh)assert.ok(obj.geometry.attributes.position.array.every(Number.isFinite),b.name);
@@ -63,8 +63,14 @@ test('all fourteen buildings have finite geometry, glass and passable hinged ent
     assert.equal(target.label,b.kind==='home'?'Knock':'Open');
     target.interact();
     settlement.update(.3,outside);
+    assert.equal(b.hinge.rotation.y,0);
+    const push=new Vector3(b.doorX+b.sign*.35,1.6,b.doorZ);
+    for(let i=0;i<12;i++)settlement.update(1/60,push);
     assert.ok(b.hinge.rotation.y>0 && b.hinge.rotation.y<Math.PI/2);
-    settlement.update(.4,outside);
+    for(let i=0;i<60;i++){
+      push.x=b.doorX+b.sign*(.35-i*.02);
+      settlement.update(1/60,push);
+    }
     for(let j=-10;j<=10;j++)assert.equal(valley.blocked(b.doorX+j*.1,b.doorZ,0),false,b.name);
     settlement.update(9,b.group.position);
     assert.equal(settlement.near(inside,null).label,'Open');
@@ -84,7 +90,7 @@ test('villagers travel through doors, sell produce and leave Una at her post',()
   const head=new Vector3(-22,1.6,-66);
   const apple=people.near(new Vector3(-26,1.35,-66),new Vector3(-1,0,0),3.5);
   assert.match(apple.label,/Apple/);
-  assert.ok(apple.interact().heal);
+  assert.match(apple.interact().text,/packed/);
   const [una,...townsfolk]=scene.children.slice(1),start=una.position.clone();
   const visited=new Set();
   for(let n=0;n<1200;n++) {
@@ -96,7 +102,7 @@ test('villagers travel through doors, sell produce and leave Una at her post',()
       assert.equal(v.blocked(x,z,0,.18),false);
     }
   }
-  assert.equal(visited.size,16);
+  assert.equal(visited.size,17);
   assert.deepEqual(una.position,start);
 });
 

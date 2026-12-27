@@ -1,10 +1,12 @@
+import {createMarket} from './market.js';
+import {createMarches} from './marches.js';
 import {createSettlement} from './settlement.js';
 import * as T from 'three';
 
 // North runs along -Z. Coordinates here use positive distance north.
 export const towns=[{name:'Brackenford',x:-22,z:-66},{name:'Mistwatch',x:32,z:-111}];
-const trails=[
-  [[0,25],[0,40],[-4,46],[-22,51],[-22,66],[-22,80],[-13,85],[0,87],[22,87],[32,95],[32,111],[29,125],[20,140]],
+export const trails=[
+  [[0,25],[0,40],[-4,46],[-22,51],[-22,66],[-22,80],[-13,85],[0,87],[22,87],[32,95],[32,111],[29,125],[20,140],[20,145]],
   [[-4,46],[2,56],[0,73],[0,87]],
   [[-22,66],[-42,68],[-50,85],[-40,102],[-22,111],[-15,128]],
   [[32,111],[54,111],[60,87],[46,82],[22,87]]
@@ -25,6 +27,7 @@ function pathDistance(x,d) {
 }
 const bridge=(x,d)=>x>6 && x<18 && Math.abs(d-87)<1.95;
 function terrain(x,d) {
+  if(d>=142&&Math.abs(x-20)<6)return 0;
   const edge=T.MathUtils.smoothstep(Math.abs(x),56,91)+T.MathUtils.smoothstep(d,144,174);
   return edge*(7+2*Math.sin(x*.23)+3*Math.cos(d*.2));
 }
@@ -62,7 +65,7 @@ export function createValley(scene) {
   land.receiveShadow=true; root.add(land);surfaces.push(land);
   const lakeMesh=new T.Mesh(new T.PlaneGeometry(165,150),new T.MeshStandardMaterial({color:0x298b9e,roughness:.25}));
   lakeMesh.rotation.x=-Math.PI/2; lakeMesh.position.set(0,-.112,-101); root.add(lakeMesh);surfaces.push(lakeMesh);
-  const waves=new T.InstancedMesh(cube,new T.MeshBasicMaterial({color:0x90d4cd}),500);
+  const waves=new T.InstancedMesh(cube,new T.MeshLambertMaterial({color:0x90d4cd}),500);
   for(let i=0;i<500;i++) {
     const d=28+rand()*143, x=river(d)+(rand()-.5)*4.6;
     dummy.position.set(i%3 ? x:-37+(rand()-.5)*32,-.106,i%3 ? -d:-130+(rand()-.5)*22);
@@ -73,27 +76,31 @@ export function createValley(scene) {
   // Overlapping snow caps, a low foothill belt and a distant high ridge.
   for(let i=0;i<82;i++) {
     const a=i*2.4, x=Math.sin(a)*(123+rand()*42),d=92+Math.cos(a)*(119+rand()*45);
+    if(d>18)continue;
     const h=22+rand()*54,r=22+rand()*37, snow=.18+rand()*.24;
-    const spin=rand()*3;
-    add(pine,x,h*.5-5,d,r,h,r*.87,i%2?0x536579:0x677b88,0,spin);
-    add(pine,x,h*(1-snow/2)-4.8,d,r*snow+.5,h*snow,r*.87*snow+.5,0xe5eded,0,spin);
+    // Clear the whole castle and its sight lines, including the widest bases.
+    const spin=rand()*3, south=Math.min(d,-48-r);
+    add(pine,x,h*.5-5,south,r,h,r*.87,i%2?0x536579:0x677b88,0,spin);
+    add(pine,x,h*(1-snow/2)-4.8,south,r*snow+.5,h*snow,r*.87*snow+.5,0xe5eded,0,spin);
   }
+  const settlement=createSettlement(root,towns,surfaces);
+  const marches=createMarches(root,surfaces,add,box,block,pine,rock,rand,settlement);
   for(let i=0;i<20;i++) box(6.3+i*.6,.05,87,.57,.18,4.4,i%2?0x7b4e34:0x986a43);
   for(const d of [84.95,89.05]) {
     box(12,.92,d,12,.13,.15,0x583922);block(12,d,12,.14);
     for(let x=6;x<=18;x+=2) box(x,.44,d,.2,1.27,.2,0x60442e);
   }
-  const settlement=createSettlement(root,towns,surfaces);
   for(const [i,town] of towns.entries()){
     const x=town.x+(i?5:-5),d=-town.z;
     for(const s of [-1,1]) box(x,1.15,d+1.8*s,.19,2.3,.19,0x62402c);
     for(let j=0;j<9;j++) box(x,2.32,d-1.8+.45*j,3,.16,.46,j%2?0xacc9b3:0x307576,0,0,.12);
     box(x,.48,d,1,.96,3.6,0x895a39);block(x,d,1,3.6);
-    for(let j=0;j<32;j++) add(rock,x+rand()*.75-.38,1.04,d+rand()*3-1.5,.13,.12,.12,j%3?0xb9331d:0xe5ad27);
+    // Preserve the seeded landscape after replacing the decorative produce.
+    for(let j=0;j<64;j++)rand();
   }
   for(let i=0;i<1250;i++){
     const x=rand()*177-88,d=30+rand()*140;
-    if(water(x,d)||pathDistance(x,d)<3.55||towns.some(t=>Math.abs(x-t.x)<13 && Math.abs(d+t.z)<23)) continue;
+    if(d>139&&Math.abs(x-20)<6||water(x,d)||pathDistance(x,d)<3.55||towns.some(t=>Math.abs(x-t.x)<13 && Math.abs(d+t.z)<23)) continue;
     const y=terrain(x,d),h=3+rand()*7;
     if(i%7===0) {
       add(rock,x,y+.16,d,h*.23,h*.16,h*.19,0x747b72,rand(),rand());block(x,d,h*.34,h*.34);continue;
@@ -112,7 +119,7 @@ export function createValley(scene) {
   }
   for(let i=0;i<4000;i++) {
     const x=rand()*133-66,d=27+rand()*125;
-    if(water(x,d)||pathDistance(x,d)<2) continue;
+    if(d>142&&Math.abs(x-20)<5||water(x,d)||pathDistance(x,d)<2) continue;
     if(settlement.buildings.some(b=>Math.abs(x-b.group.position.x)<b.depth/2+.35 &&
       Math.abs(d+b.group.position.z)<b.width/2+.35))continue;
     const y=terrain(x,d);
@@ -121,7 +128,7 @@ export function createValley(scene) {
   const tufts=[];
   for(const [key,parts] of grassCells){
     const [x,d]=key.split(',').map(Number);
-    const mesh=new T.InstancedMesh(grass,new T.MeshBasicMaterial({side:T.DoubleSide}),parts.length);
+    const mesh=new T.InstancedMesh(grass,new T.MeshLambertMaterial({side:T.DoubleSide}),parts.length);
     parts.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color);});
     root.add(mesh);tufts.push({mesh,x:32*x+16,z:-32*d-16});
   }
@@ -130,19 +137,30 @@ export function createValley(scene) {
     parts.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color);});
     root.add(mesh);surfaces.push(mesh);
   }
-  return {
-    towns,surfaces,settlement,
-    floorHeight(x,z){return bridge(x,-z)?.14:terrain(x,-z);},
+  const valley={
+    towns,surfaces,settlement,market:createMarket(root,towns),passOpen:false,
+    floorHeight(x,z){if(-z>=145&&-z<184&&Math.abs(x-20)<3)return .07;if(-z>=184||Math.abs(x)>90)return marches.floor(x,-z);return bridge(x,-z)?.14:terrain(x,-z);},
     blocked(x,z,feet,r=.27) {
       const d=-z;
+      if(d>=144 && d<185 && Math.abs(x-20)<5){
+        return Math.abs(x-20)>2.15-r || (d>144.8-r && marches.raised<.85);
+      }
+      if(d>=184 || Math.abs(x)>90) {
+        if(marches.blocked(x,d,r)||settlement.buildings.some(b=>b.blocked(x,z,r)))return true;
+        return solids.some(b=>Math.abs(x-b.x)<b.w+r && Math.abs(d-b.d)<b.l+r);
+      }
+      if(d>144&&Math.abs(x-20)<6)return true;
       if(d<26.1+r && Math.abs(x)>2.5-r || Math.abs(x)>85-r || d>165-r) return true;
       if(!bridge(x,d) && water(x,d) || terrain(x,d)>feet+.23) return true;
       return settlement.buildings.some(b=>b.blocked(x,z,r)) || solids.some(b=>Math.abs(x-b.x)<b.w+r && Math.abs(d-b.d)<b.l+r);
     },
     update(time,head,dt=0){
       settlement.update(dt,head);
+      marches.update(time,dt,this.passOpen);
       waves.position.z=Math.sin(time*.0007)*.42;
       for (const t of tufts) t.mesh.visible=Math.hypot(t.x-head.x,t.z-head.z)<48;
     }
   };
+  settlement.pathBlocked=(x,z)=>valley.blocked(x,z,0,.19);
+  return valley;
 }

@@ -117,7 +117,9 @@ export function buildInterior({id, kind, width, depth, round, name}) {
       part(gem,j*.151,ledge+.13+h*.27,z+.093,.091,h*.39,.075,light);
     }
   }
+  const beds=[];
   function bed(x,z,color) {
+    beds.push({x,z});
     block(x,z,1.07,2.12);
     box(x,.324,z,1.04,.2,2.04,walnut);
     box(x,.553,z-.98,1,.74,.09,oak);
@@ -136,8 +138,36 @@ export function buildInterior({id, kind, width, depth, round, name}) {
     box(x,.628,z+.284,.32,.012,.32,brass,0,quarter/2);
     box(x,.635,z+.284,.19,.009,.19,ivory,0,quarter/2);
   }
+  let lid,scroll;
   function chest(x,z) {
     block(x,z,1.02,.58);
+    if(name==='Moon Lodge'){
+      // The lid hinges away from the player, exposing the rolled chart.
+      box(x,.17,z,1,.16,.56,walnut);
+      for(const s of sides){
+        box(x,.375,z+s*.255,1,.35,.055,oak);
+        box(x+s*.47,.375,z,.06,.35,.5,oak);
+        box(x+s*.35,.33,z,.068,.48,.59,brass);
+      }
+      box(x,.55,z-.3,.18,.25,.04,brass);
+      lid=new T.Group();lid.position.set(x,.55,z+.29);group.add(lid);
+      for(let i=0;i<7;i++){
+        const a=(i-3)*.4;
+        const panel=new T.Mesh(new T.BoxGeometry(1.025,.055,.135),
+          new T.MeshLambertMaterial({color:i%2?walnut:oak}));
+        panel.position.set(0,Math.cos(a)*.22,-.29+Math.sin(a)*.29);
+        panel.rotation.x=a;lid.add(panel);
+      }
+      for(const s of sides){
+        const end=new T.Mesh(new T.CircleGeometry(.29,16,0,Math.PI),new T.MeshLambertMaterial({color:brass,side:T.DoubleSide}));
+        end.rotation.y=quarter;end.position.set(s*.51,0,-.29);lid.add(end);
+      }
+      scroll=new T.Mesh(new T.CylinderGeometry(.079,.079,.69,12),new T.MeshLambertMaterial({color:ivory}));
+      scroll.position.set(x,.4,z);scroll.rotation.z=quarter;group.add(scroll);
+      const tie=new T.Mesh(new T.CylinderGeometry(.083,.083,.076,12),new T.MeshLambertMaterial({color:0xa32e23}));
+      scroll.add(tie);
+      return;
+    }
     box(x,.327,z,1,.495,.56,oak);
     box(x,.603,z,1.018,.116,.58,walnut);
     for (const s of sides) box(x+.345*s,.4,z,.075,.538,.592,iron);
@@ -188,6 +218,7 @@ export function buildInterior({id, kind, width, depth, round, name}) {
     const side=width/2-1.12;
     if(kind==='tavern') {
       for(const s of sides) {
+        if(s===-1 && id<14){bed(-side,0,accent);continue;}
         table(s*side,0,1.26,2.48);
         for(const end of sides) {
           stool(s*side,1.64*end);
@@ -231,5 +262,10 @@ export function buildInterior({id, kind, width, depth, round, name}) {
   }
   const mesh=new T.Mesh(mergeGeometries(parts),material);
   group.add(mesh);
-  return {group,blocks};
+  return {group,blocks,beds,openChest:lid?dt=>{
+    if(!scroll.visible)return;
+    lid.rotation.x=Math.min(1.8,lid.rotation.x+dt*2.4);
+    scroll.position.y+=dt*.82;
+    scroll.visible=scroll.position.y<1.5;
+  }:null};
 }

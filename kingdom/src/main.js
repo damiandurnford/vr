@@ -1,3 +1,10 @@
+import {createWave} from './greeting.js';
+import {sides,opposite,packWidth,packHeight,packFold,wristBinding,foldPanel,paintCover,layOutPack,packHit,paintPack,createFood,mapGrips} from './pack.js';
+import {createEquipment,createGrab,atShoulder,createHandoff} from './equipment.js';
+import {createTorch} from './torch.js';
+import {createDaylight} from './daylight.js';
+import {createPaper,drawAtlas} from './atlas.js';
+import {chapters} from './journey.js';
 import {createGauntlets} from './gauntlets.js';
 import {createAdventure} from './adventure.js';
 import { gripPose, loadArmoury, drawPose } from './xr-armoury.js';
@@ -6,11 +13,11 @@ import { arrowImpacts } from './arrow-impacts.js';
 import { createCourtyard } from './world.js';
 import { MoveMode, readInputBalls, WALK_SPEED, SPRINT_MULTIPLIER } from './prayer-travel.js';
 import { createMotionDisplay } from './motion-display.js';
-import { stickAxis, buttonLabels, TurnControl } from './vr-controls.js';
+import { stickAxis, TurnControl } from './vr-controls.js';
 import { createVrDiagnostics } from './vr-diagnostics.js';
 import { createTouchControls } from './touch-controls.js';
 import { DoubleTapDetector, updateSprintLock, toggleSprintLock, isSprintActive } from './keyboard-controls.js';
-import { updateFistGesture, inventoryFacing, supportGrip } from './hand-weapon-gestures.js';
+import { supportGrip } from './hand-weapon-gestures.js';
 import { HandFlickDetector } from './hand-motion.js';
 import { aimedVelocity, getBowDrawProfile, getBowWobble } from './bow-draw.js';
 import { createWeaponState, toggleLeftWeapon as toggleLeftWeaponState,
@@ -28,6 +35,22 @@ try { seatedOption.checked = localStorage.getItem('lost-kingdom-seated') === 'tr
 seatedOption.addEventListener('change', () => {
   try { localStorage.setItem('lost-kingdom-seated', String(seatedOption.checked)); } catch {}
 });
+const autoLoad=$('autoload');
+try{autoLoad.checked=localStorage.getItem('kingdom-autoload')==='true';}catch{}
+autoLoad.onchange=()=>{
+  try{localStorage.setItem('kingdom-autoload',String(autoLoad.checked));}catch{}
+  syncWeaponState();
+};
+const easyEquip=$('easy-equip');
+try {
+  easyEquip.checked=localStorage.getItem('lost-kingdom-easy-equip')==='true';
+} catch {}
+function saveEquipmentPreferences(){
+  try {
+    localStorage.setItem('lost-kingdom-easy-equip',String(easyEquip.checked));
+  } catch {}
+}
+easyEquip.addEventListener('change',saveEquipmentPreferences);
 const turnOption=$('turn-mode');
 try {
   const saved=localStorage.getItem('lost-kingdom-turn');
@@ -76,6 +99,7 @@ for (let i=0;i<skyGeometry.attributes.position.count;i++) {
 skyGeometry.setAttribute('color',new THREE.Float32BufferAttribute(skyColors,3));
 const sky=new THREE.Mesh(skyGeometry,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,depthWrite:false,fog:false}));
 sky.renderOrder=-100; scene.add(sky);
+world.daylight=createDaylight(scene,sky,renderer);
 const vrDiagnostic=createVrDiagnostics(rig);
 const fallbackScene=new THREE.Scene(); fallbackScene.background=new THREE.Color(0x20333a);
 const fallbackRig=new THREE.Group(); fallbackScene.add(fallbackRig);
@@ -125,7 +149,7 @@ if (navigator.xr) {
 
 let desktop = false, pitch = 0, yaw = 0, verticalSpeed = 0, grounded = true;
 let bodyY = 0, seatOffset = 0, seatCalibrated = false, crouched = false, crouchDepth = 0;
-let lastX=false,lastY=false,lastB=false,lastJump=false,lastCrouch=false,lastSprintClick=false;
+let lastY=false,lastB=false,lastJump=false,lastCrouch=false,lastSprintClick=false;
 let lastLeftTrigger=false,lastRightTrigger=false,held=false;
 let heldBy = null, orbVelocity = new THREE.Vector3(), heldVelocity = new THREE.Vector3(), lastHeldPosition = null;
 const touchAvailable=navigator.maxTouchPoints>0 || window.matchMedia?.('(pointer: coarse)').matches ||
@@ -145,16 +169,33 @@ const moveMode = new MoveMode();
 const motionDisplay = createMotionDisplay(rig);
 const handMarkers = {};
 const handPinched = { left:false, right:false };
-const handFistHeld = { left:false, right:false };
-const handWeaponHeld = { left:false, right:false };
-let palmInventory=false, inventoryHover=-1, inventorySelection=-1, inventoryLastPointAt=-Infinity;
-let handCrouchGestureUntil=0;
+let inventoryHover=-1,page=0,logPage=0;
+let handCrouchGestureUntil=0,recentPoint=null;
+const wave=createWave();
 const handFlickDetector=new HandFlickDetector();
 let sprintLocked=false;
 const keyboardSprintTaps=new DoubleTapDetector();
-const weaponState=createWeaponState();
+const weaponState={...createWeaponState(),torch:false};
+const equipment=createEquipment(),slots=equipment.slots,torch=createTorch(scene);
+const vrSlots={left:'Shield',right:'Sword'},quick={...vrSlots},carried={left:null,right:null};
+const sideFor=item=>vrSlots.right===item?'right':vrSlots.left===item?'left':item==='Sword'||item==='Arrow'?'right':'left';
+const propFor=item=>weaponModels[item==='Sword'||item==='Arrow'?'right':'left'][weaponTracking[sideFor(item)]]?.[item.toLowerCase()];
+const handoff=createHandoff();
+const grabs={left:createGrab(),right:createGrab()};
+let customDesktop=false,shieldRaised=false;
+world.bracketTarget=(pos,dir)=>torch.near(pos,dir,weaponState.torch,placed=>{
+  if(renderer.xr.isPresenting){
+    const side=sideFor('Torch');
+    setEquipped(side,false);carried[side]=null;
+    vrSlots[side]=placed?'Empty':'Torch';quick[side]=placed?null:'Torch';
+    if(!placed)setEquipped(side,true);
+    return;
+  }
+  equipment.assign('left',placed?'Empty':'Torch');
+  customDesktop=true;
+  setEquipped('left',!placed);
+});
 let slashStarted=-Infinity;
-const openSince={left:0,right:0};
 let activeWeaponAction=null, activeWeaponOwner=null, bowDrawStartedAt=0, bowBashStartedAt=0, shieldBashStartedAt=0, bowMisfireTriggered=false;
 let bowArrowNocked=false;
 const flyingArrows=[];
@@ -166,51 +207,109 @@ const adventure=createAdventure(scene,rig,world,()=>{
   verticalSpeed=bodyY=crouchDepth=0; grounded=true;crouched=sprintLocked=false;
   keys.clear();jumpMomentum.setScalar(0);
   if(held)drop();
-},()=>weaponState.shield);
+},()=>weaponState.shield&&(!renderer.xr.isPresenting||shieldRaised));
 const stepArrow=arrowImpacts(world.surfaces,adventure.hit);
 for (const side of ['left','right']) {
   const marker=new THREE.Object3D();
   marker.visible=false; rig.add(marker); handMarkers[side]=marker;
 }
-function resetHands() {
+function resetHands(keepEquipment=false) {
+  handoff.reset();
   swordSupport=null;
-  if (palmInventory) setPanelVisible(false);
+  if(inventoryActive())setPanelVisible(false);
+  for(const side of sides)putAway(side);
   moveMode.reset(); turnControl.reset(); motionDisplay.hide();
-  handFlickDetector.reset(); palmInventory=false; inventoryLastPointAt=-Infinity; handCrouchGestureUntil=0; setInventoryHover(-1);
+  wave.reset();handFlickDetector.reset(); recentPoint=null; handCrouchGestureUntil=0; setInventoryHover(-1);
   for (const side of ['left','right']) {
     const marker=handMarkers[side]; marker.visible=false; handPinched[side]=false;
-    handFistHeld[side]=false; openSince[side]=0;
-    handWeaponHeld[side]=false;
-    if (heldBy===marker) drop();
+    if(heldBy===marker||heldBy===controllerMounts[side==='left'?0:1])drop();
   }
   activeWeaponAction=null; activeWeaponOwner=null; bowArrowNocked=false;
+  for(const side of sides){
+    previousPalm[side]=null;previousGrab[side]=false;grabs[side].reset();
+  }
+  if(keepEquipment)weaponState.arrow=false;
+  else clearWeapons();
   const bow=weaponModels.left.hand.bow;
   if (bow.userData.string) bow.userData.string.position.z=0;
 }
-function handHasWeapon(side) {
-  return side==='left'
-    ? weaponState.set==='bow' && weaponState.bow || weaponState.set==='sword' && weaponState.shield
-    : weaponState.set==='bow' && weaponState.arrow || weaponState.set==='sword' && weaponState.sword;
+function handHasWeapon(side){
+  if(renderer.xr.isPresenting)return vrSlots[side]!=='Arrow'&&!!weaponState[vrSlots[side].toLowerCase()];
+  return side==='left'?weaponState.torch||weaponState.shield||weaponState.bow:weaponState.sword;
 }
-function equipHandWeapon(side,marker) {
-  if (side==='right' && weaponState.bow) return;
-  if (handHasWeapon(side)) return;
-  if (side==='left') toggleLeftWeapon(); else toggleRightWeapon();
-}
-function stowHandWeapon(side,marker) {
-  if (side==='left' && activeWeaponAction==='bow-draw') {
-    cancelDraw();
-    if (weaponState.arrow) toggleRightWeapon();
+function setEquipped(side,on,source){
+  const xr=renderer.xr.isPresenting,item=xr?vrSlots[side]:slots[side];
+  if(on&&(item==='Empty'||item==='Arrow'||item==='Torch'&&torch.placed))return;
+  const before=handHasWeapon(side);
+  if(on&&heldBy&&(heldBy===handMarkers[side]||heldBy===controllerMounts[side==='left'?0:1]))drop();
+  if(xr){
+    if(item==='Arrow'||item==='Empty')return;
+    if(item==='Bow'&&!on){cancelDraw();weaponState.arrow=false;}
+    weaponState[item.toLowerCase()]=on;
+    if(on)quick[side]=item==='Bow'?'Bow & Arrow':item;
+  }else if(side==='left'){
+    if(weaponState.bow&&activeWeaponAction==='bow-draw')cancelDraw();
+    weaponState.arrow=false;
+    weaponState.torch=on&&item==='Torch';
+    weaponState.shield=on&&item==='Shield';
+    weaponState.bow=on&&item==='Bow';
+    if(weaponState.bow)weaponState.sword=false;
+  }else{
+    if(on&&weaponState.bow)return;
+    weaponState.sword=on&&item==='Sword';
   }
-  if (activeWeaponOwner===marker) endInteraction(marker);
-  if (!handHasWeapon(side)) return;
-  if (side==='left') toggleLeftWeapon(); else toggleRightWeapon();
+  weaponState.set=weaponState.bow?'bow':weaponState.shield||weaponState.sword?'sword':null;
+  syncWeaponState();
+  if(source&&before!==handHasWeapon(side))pulseController(source,on);
 }
+function swapShoulders(from,to){
+  [vrSlots[from],vrSlots[to]]=[vrSlots[to],vrSlots[from]];
+  [quick[from],quick[to]]=[quick[to],quick[from]];
+}
+function updateHandoff(balls,inputs,viewer){
+  const owner=sides.find(handHasWeapon);
+  if(!owner||inventoryActive()||activeWeaponAction||held||weaponState.arrow||
+     handHasWeapon(opposite(owner))||carried.left||carried.right){
+    handoff.reset();return;
+  }
+  const poses={};
+  for(const side of sides){
+    const tracked=balls.hands[side],pose=tracked??balls.controllers[side];
+    if(!pose)continue;
+    const buttons=inputs[side]?.pad.buttons;
+    const grip=tracked?tracked.gesture==='FIST':!!buttons?.[1]?.pressed;
+    const open=tracked?tracked.gesture==='OPEN':!grip&&!buttons?.[0]?.pressed;
+    poses[side]={center:pose.center,grip,open};
+  }
+  const pass=handoff.update(poses,owner,viewer);
+  if(!pass)return;
+  const {from,to}=pass;
+  blockedInput.add(to);blockedInput.add(from);
+  swordSupport=null;
+  swapShoulders(from,to);
+  grabs[from].reset();grabs[to].reset();
+  lastBlade=lastGuard=null;
+  pulseController(inputs[from]?.source,false);pulseController(inputs[to]?.source,true);
+  syncWeaponVisuals();
+}
+function cycleSlot(side){
+  const previous={...slots};
+  equipment.cycle(side,torch.placed);
+  customDesktop=true;
+  for(const key of ['left','right'])if(previous[key]!==slots[key])setEquipped(key,false);
+  refreshSlots();
+}
+function refreshSlots(){
+  $('slot-left').textContent='Left · '+slots.left+' ↻';
+  $('slot-right').textContent='Right · '+slots.right+' ↻';
+}
+$('slot-left').onclick=()=>cycleSlot('left');
+$('slot-right').onclick=()=>cycleSlot('right');
 let swordSupport=null;
 function updateSwordSupport(hands) {
   const sword=weaponModels.right.hand.sword;
 
-  if (!hands.left || !hands.right || !weaponState.sword || statusPanel.visible ||
+  if (blockedInput.size||handHasWeapon('left')||carried.left||vrSlots.right!=='Sword'||!hands.left || !hands.right || !weaponState.sword || statusPanel.visible ||
       hands.left.gesture==='PINCH' || hands.left.gesture==='POINT' || hands.right.open || heldBy===handMarkers.left) {
     swordSupport=null; return;
   }
@@ -219,190 +318,311 @@ function updateSwordSupport(hands) {
   const local=offset.clone().applyQuaternion(sword.quaternion.clone().invert());
   swordSupport=supportGrip(local,swordSupport,hands.left.open && hands.left.gesture==='OPEN');
   if (!swordSupport) return;
-  if (weaponState.shield) toggleLeftWeapon();
+
 
 }
-function updateHandMarkers(hands, travelling) {
+function updateHandMarkers(hands,viewer,time) {
   for (const side of ['left','right']) {
     const marker=handMarkers[side], hand=hands[side];
     marker.visible=!!hand;
     if (hand) {
       gripPose(marker,hand,true);
+
     }
   }
   updateSwordSupport(hands);
-  let currentHover=-1;
-  if (statusPanel.visible) {
-    const now=performance.now();
-    for (const side of ['left','right']) {
-      const hand=hands[side];
-      if (hand && side==='right') {
-        const hit=inventoryItemAtHand(hand,side);
-        if (hit>=0) { currentHover=hit; inventoryLastPointAt=now; }
-      }
-    }
-    // Keep the pointed item available briefly as the player changes that hand to pinch it.
-    if (currentHover<0 && now-inventoryLastPointAt<400) {
-      currentHover=inventoryHover;
-    }
-  }
-  setInventoryHover(currentHover);
   for (const side of ['left','right']) {
     const marker=handMarkers[side], hand=hands[side];
     if (!hand) {
       handPinched[side]=false;
-      if (activeWeaponAction==='bow-draw' && activeWeaponOwner===handMarkers.right) cancelDraw();
-      if (handWeaponHeld[side]) stowHandWeapon(side,marker);
-      handWeaponHeld[side]=false;
-      const fist=updateFistGesture(handFistHeld[side],null);
-      handFistHeld[side]=fist.held;
-      if (fist.released) endInteraction(marker);
+      if (activeWeaponAction==='bow-draw' && activeWeaponOwner===marker) cancelDraw();
       if (heldBy===marker) drop();
       continue;
     }
-    if (statusPanel.visible) {
-      if (side==='right' && weaponState.arrow) toggleRightWeapon();
-      if (handHasWeapon(side) && (hand.gesture==='OPEN' || hand.gesture==='PINCH')) stowHandWeapon(side,marker);
-      if (side==='right' && hand.gesture==='PINCH' && !handPinched.right && inventoryHover>=0) {
-        inventorySelection=inventoryHover; drawPanel();
-      }
-      handPinched[side]=hand.gesture==='PINCH';
-      handFistHeld[side]=false;
-      if (heldBy===marker) drop();
-      continue;
+    if(inventoryActive()||blockedInput.has(side)){
+      handPinched[side]=hand.gesture==='PINCH';continue;
     }
-    const fist=updateFistGesture(handFistHeld[side],hand.gesture);
-    handFistHeld[side]=fist.held;
     const pinch=hand.gesture==='PINCH' || (handPinched[side] && hand.pinchDistance<.045);
-    if(pinch && !handPinched[side] && !travelling && !held){
-      const target=adventure.near(marker.getWorldPosition(temp),null);
-      if(target){target.interact(marker);handPinched[side]=true;continue;}
+    if(pinch&&!handPinched[side]&&!held){
+      const contact=hand.pinchPoint?rig.localToWorld(temp.copy(hand.pinchPoint)):marker.getWorldPosition(temp);
+      if(interactAtHand(contact,marker)){
+        handPinched[side]=true;continue;
+      }
     }
-    if (side==='right' && weaponState.bow) {
-      openSince.right=0;
+    if(!pinch&&handPinched[side]&&heldBy===marker)drop(true);
+    if (vrSlots[side]==='Arrow' && weaponState.bow) {
       if (pinch && hand.pinchPoint) marker.position.copy(hand.pinchPoint);
-      if (pinch && !handPinched.right && !activeWeaponAction) {
+      if (pinch && !handPinched[side] && !activeWeaponAction) {
         if (heldBy===marker) drop();
         if (!weaponState.arrow) toggleRightWeapon();
         startWeaponAction('right',marker);
       }
-      if (!pinch && handPinched.right) {
+      if (!pinch && handPinched[side]) {
         endInteraction(marker);
         if (weaponState.arrow) toggleRightWeapon();
       }
-      handPinched.right=pinch;
-      handWeaponHeld.right=weaponState.arrow;
+      handPinched[side]=pinch;
+
       continue;
     }
-    if (side==='left' && swordSupport) {
-      handPinched.left=false; handWeaponHeld.left=false; continue;
-    }
-    if (fist.pressed) equipHandWeapon(side,marker);
-    if (fist.released) endInteraction(marker);
-    // Ignore brief OPEN frames as the index finger straightens.
-    const now=performance.now();
-    if (hand.gesture!=='OPEN') openSince[side]=0;
-    else if (!openSince[side]) openSince[side]=now;
-    const opening=openSince[side] && now-openSince[side]>=180;
-    if ((opening || hand.gesture==='PINCH') && handHasWeapon(side)) stowHandWeapon(side,marker);
-    handWeaponHeld[side]=handHasWeapon(side);
-    if (pinch && !handPinched[side] && !travelling) {
-      beginInteraction(side,marker,() => {
-          marker.getWorldPosition(temp);
-          interactAtHand(temp,marker);
-        });
-    }
-    if (!pinch && handPinched[side]) endInteraction(marker);
-    if (!pinch && handPinched[side] && heldBy===marker) drop(true);
     handPinched[side]=pinch;
   }
 
 }
 
-// The status panel is visible in both desktop and immersive modes.
-const panelCanvas = document.createElement('canvas'); panelCanvas.width=512; panelCanvas.height=256;
-const panelContext = panelCanvas.getContext('2d');
-const panelTexture = new THREE.CanvasTexture(panelCanvas); panelTexture.colorSpace = THREE.SRGBColorSpace;
-const statusPanel = new THREE.Mesh(new THREE.PlaneGeometry(.8,.4), new THREE.MeshBasicMaterial({map:panelTexture, side:THREE.DoubleSide}));
-statusPanel.visible=false; camera.add(statusPanel);
-const inventoryItems=['Bow','Arrow ×∞','Sword','Practice Orb'];
-const inventoryRaycaster=new THREE.Raycaster();
-const inventoryOrigin=new THREE.Vector3(), inventoryDirection=new THREE.Vector3();
-function drawPanel() {
-  const c=panelContext;
-  c.fillStyle='#203332'; c.fillRect(0,0,512,256);
-  c.strokeStyle='#bda675'; c.lineWidth=8; c.strokeRect(8,8,496,240);
-  c.textAlign='center'; c.fillStyle='#f1dfb6'; c.font='32px Georgia'; c.fillText('Field inventory',256,52);
-  inventoryItems.forEach((item,index)=>{
-    const x=20+index*120, y=82, selected=index===inventorySelection, hovered=index===inventoryHover;
-    c.fillStyle=selected ? '#b99a59' : hovered ? '#397e70' : '#294641';
-    c.beginPath(); c.roundRect(x,y,112,90,12); c.fill();
-    c.strokeStyle=selected ? '#f4d48a' : hovered ? '#b7e7bf' : '#789087'; c.lineWidth=hovered||selected ? 5 : 2;
-    c.stroke(); c.fillStyle='#fff4d5'; c.font='bold 19px system-ui'; c.fillText(item,x+56,y+49,100);
-  });
-  c.fillStyle='#e8ddc1'; c.font='17px system-ui';
-  c.fillText(inventorySelection>=0 ? `Selected: ${inventoryItems[inventorySelection]}` : 'Tap a card or point and pinch',256,204);
-  c.fillText(palmInventory ? 'Turn your left palm away to close' : 'Inventory · toggle to close',256,232); panelTexture.needsUpdate=true;
+const panelCanvas=document.createElement('canvas');panelCanvas.width=1040;panelCanvas.height=880;
+const panelContext=panelCanvas.getContext('2d');
+const panelTexture=new THREE.CanvasTexture(panelCanvas);panelTexture.colorSpace=THREE.SRGBColorSpace;
+const statusPanel=new THREE.Mesh(new THREE.PlaneGeometry(packWidth,packHeight,8,1),new THREE.MeshBasicMaterial({map:panelTexture,side:THREE.DoubleSide}));
+statusPanel.visible=false;rig.add(statusPanel);
+const {journey}=adventure;
+const paper=createPaper(rig,$('atlas')),mapHands=mapGrips(),food=createFood(rig);
+let mapOpen=false,packOpen=false;
+const holder='left';
+const fold=packFold(),binding=wristBinding();
+const cover=document.createElement('canvas');cover.width=300;cover.height=880;
+paintCover(cover.getContext('2d'));
+const coverTexture=new THREE.CanvasTexture(cover);coverTexture.colorSpace=THREE.SRGBColorSpace;
+let packAngle=null;
+const previousGrab={left:false,right:false},blockedInput=new Set();
+const inventoryActive=()=>packOpen||mapOpen||!$('pack').hidden;
+const tabs=[...$('pack-tabs').children];
+const help=[
+  'Move · WASD or left stick. With hands, point to walk and bring both hands together to sprint.',
+  'Precision · Raise index and middle fingers to stop. Curl the middle finger slowly to move.',
+  'Talk · Face a villager and wave an open hand near your head. Use Interact to buy.',
+  'Jump · Space, A or flick both hands up. Keep hands level in depth for travel and passes.',
+  'Gear · 1 and 2 equip. Grab at your shoulder in VR. Approach open and grab to pass.',
+  'Bow · 2 nocks. Hold E and release to fire. In VR pinch or pull the free trigger and draw.',
+  'Doors · Knock with a fist. Grab the lever, lower it and push. On desktop N knocks. Use E, then walk forward.',
+  'Food · Buy an apple by day or take one from a stall at night. Raise it to your mouth in VR or select and use it on desktop.'
+];
+function notes(){
+  return page===2?help: [chapters[journey.stage][0]+' · '+journey.objective,...adventure.journal.map(e=>e.title+' · '+e.text)];
 }
-function togglePanel() {
-  setPanelVisible(!statusPanel.visible);
+function showPage(index){
+  page=index;logPage=0;
+  if(packOpen){drawPanel();return;}
+  $('pack-items').hidden=page!==0;
+  $('pack-notes').hidden=page===0;
+  $('pack-notes').replaceChildren(...notes().map(line=>{
+    const p=document.createElement('p');p.textContent=line;return p;
+  }));
+  tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',i===page));
+  $('satchel').querySelector('h2').textContent=page?tabs[page].textContent:'Field inventory';
+  $('pack-health').value=adventure.health;
+  $('hp').textContent=adventure.health+' / 100';
 }
-function setPanelVisible(visible) {
-  camera.add(statusPanel); statusPanel.scale.setScalar(1);
-  statusPanel.visible=visible;
-  inventoryLastPointAt=-Infinity; inventoryHover=-1;
-  if (visible) {
-    drawPanel(); statusPanel.position.set(0,-.15,-1.6); statusPanel.rotation.set(0,0,0);
+tabs.forEach((tab,i)=>tab.onclick=()=>showPage(i));
+function drawPanel(){
+  paintPack(panelContext,{items:journey.items,coins:journey.coins,quick,hover:inventoryHover,
+    placed:torch.placed,health:adventure.health,page,notes:page?notes():[],logPage});
+  panelTexture.needsUpdate=true;
+}
+function takeCard(item,side,source){
+  if(!item||item==='Torch'&&torch.placed||!journey.items.includes(item))return;
+  const other=opposite(side);
+  if(item==='Map'){
+    setPanelVisible(false);
+    drawAtlas($('atlas'),journey,head);paper.texture.needsUpdate=true;
+    mapOpen=true;mapHands.start(side);return;
+  }
+  fold.start(true);
+  if(item==='Apple'||item==='Wolfbane'){
+    carried[side]=item;
+    return;
+  }
+  const type=item==='Bow & Arrow'?'Bow':item;
+  if(vrSlots[other]===type)swapShoulders(other,side);
+  else if(vrSlots[other]==='Arrow'||vrSlots[other]==='Bow'||type==='Bow'){
+    setEquipped(other,false);vrSlots[other]=type==='Bow'?'Arrow':'Empty';
+    quick[other]=null;
+  }
+  vrSlots[side]=type;
+  setEquipped(side,true,source);
+  drawPanel();
+}
+function putAway(side){
+  if(carried[side])food.show(null,null);
+  carried[side]=null;
+}
+const previousPalm={};
+function updatePack(balls,controls,viewer,time){
+  blockedInput.clear();
+  const eye=new THREE.Vector3().copy(viewer.transform.position);
+  const points={},down={},fresh={};
+  for(const side of sides){
+    const h=balls.hands[side];
+    points[side]=h?.center??balls.controllers[side]?.center;
+    down[side]=!!points[side]&&(h?h.gesture==='FIST':!!controls[side]?.pad.buttons[1]?.pressed);
+    fresh[side]=down[side]&&!previousGrab[side];
+    previousGrab[side]=down[side];
+  }
+  const doorInputs={};
+  for(const side of sides){
+    if(!points[side]||inventoryActive()||held||carried[side]||handHasWeapon(side)||weaponState.arrow){
+      previousPalm[side]=null;continue;
+    }
+    const point=rig.localToWorld(points[side].clone());
+    const fruit=fresh[side]&&adventure.fruitTarget(point,null);
+    if(fruit){
+      fruit.interact();blockedInput.add(side);continue;
+    }
+    doorInputs[side]={point,previous:previousPalm[side],down:down[side],fresh:fresh[side]};
+    previousPalm[side]=point;
+  }
+  adventure.doorHands(doorInputs,head);
+  for(const side of sides)if(doorInputs[side]?.used)blockedInput.add(side);
+  if(blockedInput.size)handoff.reset();
+  else updateHandoff(balls,controls,viewer);
+  if(!inventoryActive()){
+    for(const side of sides){
+      if(!points[side]||blockedInput.has(side)||carried[side])continue;
+      const shoulder=atShoulder(side,points[side],viewer);
+      // A fist reacquired on the way back is still part of the shoulder visit.
+      const returning=grabs[side].returning;
+      const on=grabs[side].update({pressed:down[side],shoulder,time,
+        equipped:handHasWeapon(side),tracked:!!balls.hands[side]});
+      if(on!==null)setEquipped(side,on,controls[side]?.source);
+      if(on!==null||side==='left'&&fresh.left&&(shoulder||returning))blockedInput.add(side);
+    }
+    if(fresh.left&&!blockedInput.has('left')&&!held&&!activeWeaponAction&&
+       !handHasWeapon('left')&&!handHasWeapon('right')&&!carried.right)setPanelVisible(true);
+  }
+  if(carried.right){
+    blockedInput.add('right');
+    const point=points.right,item=carried.right;
+    if(!down.right)putAway('right');
+    else{
+      food.show(item,point);
+      const mouth=new THREE.Vector3(0,-.085,-.085).applyQuaternion(viewer.transform.orientation).add(eye);
+      if(point.distanceTo(mouth)<.125){
+        if(item==='Apple'){journey.selectApple();adventure.eat();}
+        else adventure.use(item);
+        putAway('right');
+      }
+    }
+  }
+  if(packOpen){
+    for(const side of sides)blockedInput.add(side);
+    const free=opposite(holder),pose=balls.hands[holder]??balls.controllers[holder];
+    const anchor=points[holder];
+    if(!down[holder]){setPanelVisible(false);return;}
+    statusPanel.visible=true;
+    packAngle=binding.track(pose.orientation,packAngle??viewer.transform.orientation);
+    layOutPack(statusPanel,holder,anchor,packAngle,fold.span);
+    const hit=packHit(statusPanel,free,points[free],fold.span);
+    if(fresh[free]&&!handHasWeapon(free)&&hit==='handle')fold.grab();
+    if(fold.pulling){
+      if(down[free]){
+        const axis=points[free].clone().sub(anchor);
+        fold.stretch(axis.length());
+        if(axis.lengthSq()>.001){
+          axis.normalize();
+          const along=new THREE.Vector3(1,0,0).applyQuaternion(packAngle);
+          packAngle.premultiply(new THREE.Quaternion().setFromUnitVectors(along,axis));
+        }
+      }else{
+        fold.release();binding.reset();
+      }
+    }else if(!fold.folded&&fresh[free]&&hit>=0){
+      if(hit>=16)showPage(hit-16);
+      else if(page){logPage++;drawPanel();}
+      else takeCard(journey.items[hit],free,controls[free]?.source);
+      if(!packOpen)return;
+    }
+    layOutPack(statusPanel,holder,anchor,packAngle,fold.span);
+    foldPanel(statusPanel,fold.span);
+    statusPanel.material.map=fold.folded?coverTexture:panelTexture;
+    setInventoryHover(!fold.pulling&&!fold.folded&&Number.isInteger(hit)?hit:-1);
+    return;
+  }
+  if(mapOpen){
+    const map=mapHands.update(points,down,fresh,viewer);
+    if(!map){blockedInput.add('left');blockedInput.add('right');setPanelVisible(false);return;}
+    paper.update({hands:{left:{center:map.ends.left},right:{center:map.ends.right}},controllers:{}},viewer);
+    return;
   }
 }
+function togglePanel(){setPanelVisible(!inventoryActive());}
+function setPanelVisible(visible){
+  mapOpen=false;paper.mesh.visible=false;
+  $('chart').hidden=true;$('chart').classList.remove('zoom');$('satchel').hidden=false;
+  const xr=renderer.xr.isPresenting;
+  $('pack').hidden=xr||!visible;
+  packOpen=xr&&visible;statusPanel.visible=false;inventoryHover=-1;
+  if(!visible)return;
+  showPage(0);
+  if(activeWeaponAction==='bow-draw')cancelDraw();
+  if(xr){
+    fold.start(true);binding.reset();packAngle=null;drawPanel();
+  }else{
+    keys.clear();refreshSlots();
+    $('purse').textContent=journey.coins+' gold coins';
+    const grid=document.querySelector('.items'), items=journey.items;
+    grid.replaceChildren();
+    for(let i=0;i<16;i++){
+      const item=items[i], button=document.createElement('button');
+      button.disabled=!item||item==='Torch'&&torch.placed;
+      if(item){
+        const icon=$('item-icons').content.querySelector('[data-name="'+item+'"] svg');
+        const hint=document.createElement('small');
+        hint.textContent=itemHint(item);
+        button.append(icon.cloneNode(true),item,hint);
+        button.onclick=()=>chooseItem(i);
+      }else button.textContent='–';
+      grid.append(button);
+    }
+    $('chapter').textContent='0'+(journey.stage+1)+' · '+chapters[journey.stage][0];
+    $('objective').textContent=journey.objective;
+    $('pack-close').focus({preventScroll:true});
+  }
+}
+function chooseItem(i){
+  if(i<0||mapOpen)return;
+
+  const item=journey.items[i];
+  if(!item||item==='Torch'&&torch.placed)return;
+  if(['Bow & Arrow','Sword','Shield'].includes(item)){
+    const side=item==='Sword'?'right':'left';
+    customDesktop=true;
+    const type=item==='Bow & Arrow'?'Bow':item;
+    if(type==='Bow'||weaponState.bow)clearWeapons();
+    equipment.assign(side,type);setEquipped(side,true);setPanelVisible(false);return;
+  }
+  if(item==='Torch'){
+    const carry=!weaponState.torch;
+    customDesktop=true;
+    equipment.assign('left','Torch');
+    setEquipped('left',carry);
+    setPanelVisible(false);
+  }else if(item==='Wolfbane'){
+    adventure.use(item);
+    setPanelVisible(false);
+  }else if(item==='Apple'){
+    if(!journey.selectApple())return;
+    setPanelVisible(false);
+    if(renderer.xr.isPresenting)adventure.eat();
+  }else{
+    drawAtlas($('atlas'),journey,head);
+    paper.texture.needsUpdate=true;
+    statusPanel.visible=false;mapOpen=true;
+    $('satchel').hidden=true;$('chart').hidden=false;
+  }
+}
+function itemHint(item){
+  if(item==='Map')return journey.map?'Alden’s chart':'Valley survey';
+  if(item==='Torch')return torch.placed?'On wall':weaponState.torch?'Stow':'Equip';
+  if(['Bow & Arrow','Sword','Shield'].includes(item))return 'Equip';
+  if(item==='Wolfbane')return 'Drink · Heal';
+  return item?'Eat':'';
+}
+$('pack-close').onclick=()=>setPanelVisible(false);
+$('pack').onclick=e=>{if(e.target===$('pack'))setPanelVisible(false);};
+$('atlas').onclick=()=>$('chart').classList.toggle('zoom');
 function setInventoryHover(index) {
   if (inventoryHover===index) return;
   inventoryHover=index; if (statusPanel.visible) drawPanel();
-}
-function inventoryItemAtHand(hand,side) {
-  if (!statusPanel.visible || !hand.pointDirection) return -1;
-  statusPanel.updateWorldMatrix(true,false);
-  if (hand.indexTip) rig.localToWorld(inventoryOrigin.copy(hand.indexTip));
-  else handMarkers[side].getWorldPosition(inventoryOrigin);
-  const tip=statusPanel.worldToLocal(inventoryOrigin.clone());
-  const card=inventoryCard(tip);
-  if (Math.abs(tip.z)<.05 && card>=0) {
-    if (lastTap!==card) { inventorySelection=card; drawPanel(); }
-    lastTap=card; return card;
-  }
-  if (Math.abs(tip.z)>.09) lastTap=-1;
-  if (hand.gesture!=='POINT') return -1;
-  inventoryDirection.copy(hand.pointDirection).applyQuaternion(rig.quaternion).normalize();
-  inventoryRaycaster.set(inventoryOrigin,inventoryDirection);
-  const hit=inventoryRaycaster.intersectObject(statusPanel,false)[0];
-  if (!hit) return -1;
-  const local=statusPanel.worldToLocal(hit.point.clone());
-  return inventoryCard(local);
-}
-function inventoryCard(local) {
-  const x=(local.x+.4)/.8*512, y=(.2-local.y)/.4*256;
-  if (y<78 || y>176) return -1;
-  const index=Math.floor((x-20)/120);
-  return index>=0 && index<inventoryItems.length && x>=20+index*120 && x<=132+index*120 ? index : -1;
-}
-let palmLastSeen=-Infinity, lastTap=-1;
-function updatePalmInventory(hands,pose) {
-  const left=hands.left, now=performance.now();
-  const eye=new THREE.Vector3().copy(pose.transform.position);
-  if (inventoryFacing(hands,eye,palmInventory)) {
-    palmLastSeen=now;
-    if (!palmInventory) {
-      palmInventory=true;
-      if (activeWeaponAction==='bow-draw') cancelDraw();
-      setPanelVisible(true);
-      rig.add(statusPanel);
-      statusPanel.scale.setScalar(.48);
-      statusPanel.quaternion.copy(pose.transform.orientation);
-      statusPanel.position.set(.17,.06,.035).applyQuaternion(statusPanel.quaternion).add(left.center);
-    }
-  } else if (palmInventory && now-palmLastSeen>280) {
-    palmInventory=false; lastTap=-1; setPanelVisible(false);
-  }
 }
 function showPlay(active, xr=false) {
   if (!active) { sprintLocked=false; keyboardSprintTaps.reset(); }
@@ -412,11 +632,10 @@ function showPlay(active, xr=false) {
   document.body.classList.toggle('touch-playing',touchPlaying);
   touchControls?.setVisible(touchPlaying);
 }
-function jump(direction=null) {
-  if (!grounded) return;
+function jump() {
+  if (!grounded||crouched&&world.blocked(head.x,head.z,bodyY,.27,1.65)) return;
   crouched=false; verticalSpeed=4.2; grounded=false;
   jumpMomentum.set(0,0,0);
-  if (direction?.lengthSq()>.01) jumpMomentum.copy(direction).normalize().multiplyScalar(3.2);
 }
 function toggleCrouch() {
   if (!grounded) return;
@@ -433,7 +652,7 @@ function pauseDesktop() {
   menuPaused=true;
   desktop=false;
   keys.clear();
-  statusPanel.visible=false;
+  setPanelVisible(false);
   if (activeWeaponAction==='bow-draw') cancelDraw();
   activeWeaponAction=activeWeaponOwner=null;
   $('start-desktop').textContent='Resume';
@@ -492,6 +711,10 @@ document.addEventListener('mousemove', (e) => {
 document.addEventListener('keydown', (e) => {
   if (menuPaused && e.code==='Escape' && !e.repeat) { enterDesktop(); return; }
   if (!desktop || renderer.xr.isPresenting) return;
+  if(inventoryActive()){
+    if(!e.repeat&&(e.code==='Escape'||e.code==='KeyI'))setPanelVisible(false);
+    return;
+  }
   if (e.code==='Escape' && !document.pointerLockElement) {
     pauseDesktop(); return;
   }
@@ -508,6 +731,7 @@ document.addEventListener('keydown', (e) => {
   if (e.code==='KeyC') toggleCrouch();
   if (e.code==='KeyQ') { touchControls.flashAction('interact',240,'left'); beginInteraction('left','keyboard-left'); }
   if (e.code==='KeyE') { touchControls.flashAction('interact',240,'right'); beginInteraction('right','keyboard-right'); }
+  if (e.code==='KeyN') crosshairTarget()?.knock?.();
   if (e.code==='KeyI') togglePanel();
   if (e.code==='Digit1' || e.code==='Numpad1') toggleLeftWeapon();
   if (e.code==='Digit2' || e.code==='Numpad2') toggleRightWeapon();
@@ -552,9 +776,8 @@ renderer.xr.addEventListener('sessionstart', () => {
   if (heldBy==='desktop') drop();
   desktop=false; keys.clear(); sprintLocked=false; keyboardSprintTaps.reset();
   clearWeapons();
-  handFistHeld.left=handFistHeld.right=false; bowArrowNocked=false;
-  lastX=lastY=lastB=lastJump=lastCrouch=lastSprintClick=lastLeftTrigger=lastRightTrigger=false; pitch=0; camera.position.set(0,0,0); camera.rotation.set(0,0,0);
-  seatOffset=0; seatCalibrated=false; crouched=false; crouchDepth=0; statusPanel.visible=false;
+  lastY=lastB=lastJump=lastCrouch=lastSprintClick=lastLeftTrigger=lastRightTrigger=false; pitch=0; camera.position.set(0,0,0); camera.rotation.set(0,0,0);
+  seatOffset=0; seatCalibrated=false; crouched=false; crouchDepth=0; setPanelVisible(false);
   rig.position.y=bodyY;
   verticalSpeed=0; lastHead=null; resetHands(); showPlay(true,true);
   xrInputError=null; xrRenderError=null; noPoseSince=null;
@@ -567,8 +790,9 @@ renderer.xr.addEventListener('sessionstart', () => {
   if (target && session.updateTargetFrameRate) session.updateTargetFrameRate(target).catch(() => {});
 });
 renderer.xr.addEventListener('sessionend', () => {
+  setPanelVisible(false);
   camera.position.set(0,1.65,0); camera.rotation.set(pitch,0,0);
-  yaw=rig.rotation.y; turnControl.reset(); lastX=lastY=lastB=lastJump=lastCrouch=lastSprintClick=lastLeftTrigger=lastRightTrigger=false;
+  yaw=rig.rotation.y; turnControl.reset(); lastY=lastB=lastJump=lastCrouch=lastSprintClick=lastLeftTrigger=lastRightTrigger=false;
   seatOffset=0; seatCalibrated=false; crouched=false; crouchDepth=0; rig.position.y=bodyY;
   lastHead=null; resetHands(); if (held) drop();
   showPlay(false); desktop=false;
@@ -597,6 +821,7 @@ function orbInView() {
   return crosshairTarget()?.kind==='orb';
 }
 function crosshairTarget() {
+  if(journey.selected&&!renderer.xr.isPresenting)return {label:'Eat Apple',interact:()=>adventure.eat()};
   if (held && heldBy==='desktop') return {kind:'orb',label:'Throw orb (E)'};
   camera.getWorldDirection(temp);
   const nearby=adventure.near(head,temp);
@@ -629,8 +854,14 @@ function interactAtHand(position,owner) {
   if (held) return;
   const nearby=adventure.near(position,null);
   if(nearby) nearby.interact(owner);
-  else if (position.distanceTo(world.orb.position)<.5) tryGrab(position,owner);
+  else if(position.distanceTo(world.orb.position)<.5){
+    const side=owner===handMarkers.left||owner===controllerMounts[0]?'left':'right';
+    if(handHasWeapon(side))return false;
+    tryGrab(position,owner);
+  }
   else if (position.distanceTo(new THREE.Vector3(0,1.45,-10))<.75) world.toggleBeacon();
+  else return false;
+  return true;
 }
 function createArrowProjectile(owner,direction) {
   const group=new THREE.Group();
@@ -688,6 +919,7 @@ function startWeaponAction(handSide,owner) {
   return true;
 }
 function beginInteraction(handSide='right',owner='desktop',fallback=interact) {
+  if(desktop&&journey.selected){adventure.eat();return;}
   if (desktop && !held && !renderer.xr.isPresenting) {
     const target=crosshairTarget();
     if(target?.interact){target.interact();return;}
@@ -699,20 +931,12 @@ function endInteraction(owner='desktop') {
   const action=activeWeaponAction; activeWeaponAction=null; activeWeaponOwner=null;
   if (action==='bow-draw') {
     if (!renderer.xr.isPresenting || (bowArrowNocked && physicalDraw>.045)) fireArrow(owner);
-    if (owner===grips[1] && weaponState.arrow) toggleRightWeapon();
+    if (controllerMounts.includes(owner) && weaponState.arrow) toggleRightWeapon();
     bowArrowNocked=false;
     const bow=weaponModels.left.hand.bow;
     bow.userData.string?.userData.setDraw(0);
   }
 }
-const grips = [0,1].map((i) => {
-  const grip=renderer.xr.getControllerGrip(i); rig.add(grip);
-  grip.addEventListener('squeezestart', () => {
-    grip.getWorldPosition(hand); interactAtHand(hand,grip);
-  });
-  grip.addEventListener('squeezeend', () => { if (heldBy===grip) drop(true); });
-  return grip;
-});
 const weaponMaterials={
   wood:new THREE.MeshStandardMaterial({color:0x74482f,roughness:.62}),
   string:new THREE.MeshStandardMaterial({color:0xd8d0b9,roughness:.9}),
@@ -785,6 +1009,12 @@ loadArmoury(weaponModels);
 desktopAimBow.position.set(-.02,-.04,-.96);
 desktopShield.position.set(-.38,-.32,-.58);
 desktopSword.position.set(.34,-.36,-.55);
+for(const [location,parent] of Object.entries({desktop:camera,hand:handMarkers.left,controller:controllerMounts[0]})){
+  const mount=new THREE.Group();
+  mount.visible=false;parent.add(mount);
+  weaponModels.left[location].torch=mount;
+  if(location==='desktop')mount.rotation.set(-.45,0,-.15);
+}
 function syncDesktopAimWeapons() {
   const active=desktop && !renderer.xr.isPresenting;
   desktopAimBow.visible=active && weaponState.set==='bow' && weaponState.bow;
@@ -795,13 +1025,14 @@ let physicalDraw=0, triggerStart=null;
 const controllerNock=new THREE.Vector3(.026,.04,.14);
 const physicalAim=new THREE.Vector3(), physicalOrigin=new THREE.Vector3();
 function cancelDraw() {
-  if (activeWeaponAction==='bow-draw' && activeWeaponOwner===grips[1] && weaponState.arrow) toggleRightWeapon();
+  if(activeWeaponAction==='bow-draw'&&renderer.xr.isPresenting&&weaponState.arrow){
+    weaponState.arrow=false;syncWeaponState();
+  }
   activeWeaponAction=activeWeaponOwner=null;
   bowArrowNocked=false; physicalDraw=0;
 }
 function updatePhysicalBow() {
-  const bow=weaponModels.left[weaponTracking.left]?.bow;
-  const arrow=weaponModels.right[weaponTracking.right]?.arrow;
+  const bow=propFor('Bow'),arrow=propFor('Arrow');
   const drawing=activeWeaponAction==='bow-draw';
   const rest=new THREE.Vector3(0,0,.14);
   if (bow?.visible) bow.userData.pull?.(rest);
@@ -814,7 +1045,7 @@ function updatePhysicalBow() {
   }
   if (!drawing) return;
   const local=bow.worldToLocal(arrow.parent.getWorldPosition(bowRightWorld));
-  if (activeWeaponOwner===grips[1]) {
+  if (controllerMounts.includes(activeWeaponOwner)) {
     // Start at the nock even when the controllers cannot physically touch.
     triggerStart ??= local.clone();
     local.sub(triggerStart).add(controllerNock);
@@ -835,12 +1066,12 @@ function updatePhysicalBow() {
 }
 function syncWeaponVisuals() {
   for (const side of ['left','right']) {
-    const type=side==='left'
-      ? weaponState.set==='bow' && weaponState.bow ? 'bow' : weaponState.set==='sword' && weaponState.shield ? 'shield' : null
-      : weaponState.set==='bow' && weaponState.arrow ? 'arrow' : weaponState.set==='sword' && weaponState.sword ? 'sword' : null;
-    for (const location of ['hand','controller']) {
-      for (const [item,prop] of Object.entries(weaponModels[side][location])) {
-        prop.visible=weaponTracking[side]===location && item===type;
+    for(const location of ['hand','controller']){
+      for(const [item,prop] of Object.entries(weaponModels[side][location])){
+        const assigned=sideFor(item[0].toUpperCase()+item.slice(1));
+        const parent=location==='hand'?handMarkers[assigned]:controllerMounts[assigned==='left'?0:1];
+        if(prop.parent!==parent)parent.add(prop);
+        prop.visible=renderer.xr.isPresenting&&weaponTracking[assigned]===location&&!!weaponState[item];
       }
     }
   }
@@ -893,21 +1124,39 @@ function updateBashPresentation() {
 }
 function syncDesktopWeaponMeshes() {
   const active=desktop && !renderer.xr.isPresenting;
+  weaponModels.left.desktop.torch.visible=active&&weaponState.torch;
   desktopShield.visible=active && weaponState.shield;
   desktopSword.visible=active && weaponState.sword;
 }
 function syncWeaponState() {
-  touchControls?.setWeaponState(weaponPresentation(weaponState));
+  if(desktop&&!renderer.xr.isPresenting&&autoLoad.checked&&weaponState.set==='bow'){
+    weaponState.arrow=weaponState.bow;
+    if(!weaponState.bow)weaponState.set=null;
+  }
+  const display=weaponPresentation(weaponState);
+  if(customDesktop){
+    for(const side of ['left','right']){
+      display[side].icon=slots[side].toLowerCase();
+      display[side].status=slots[side];
+    }
+    display.left.active=handHasWeapon('left');
+    if(slots.left==='Bow')display.left.arrows=Infinity;
+  }
+  touchControls?.setWeaponState(display);
   syncDesktopWeaponMeshes();
   syncWeaponVisuals();
 }
 function toggleLeftWeapon() {
-  if (weaponState.bow && activeWeaponOwner===grips[1] && activeWeaponAction==='bow-draw') cancelDraw();
+  if(desktop&&customDesktop){setEquipped('left',!handHasWeapon('left'));return;}
+  if (weaponState.bow && activeWeaponOwner===controllerMounts[1] && activeWeaponAction==='bow-draw') cancelDraw();
   toggleLeftWeaponState(weaponState); syncWeaponState();
 }
-function toggleRightWeapon() { toggleRightWeaponState(weaponState); syncWeaponState(); }
+function toggleRightWeapon() {
+  if(desktop&&customDesktop&&!weaponState.bow){setEquipped('right',!weaponState.sword);return;}
+  toggleRightWeaponState(weaponState);syncWeaponState();
+}
 function clearWeapons() {
-  Object.assign(weaponState,createWeaponState()); syncWeaponState();
+  Object.assign(weaponState,createWeaponState(),{torch:false}); syncWeaponState();
 }
 function pulseController(source, equipped=true) {
   try {
@@ -919,10 +1168,25 @@ function pulseController(source, equipped=true) {
     console.debug('Controller haptic feedback unavailable',error);
   }
 }
-function equippedOnSide(side) {
-  return side==='left'
-    ? weaponState.set==='bow' ? weaponState.bow : weaponState.set==='sword' && weaponState.shield
-    : weaponState.set==='bow' ? weaponState.arrow : weaponState.set==='sword' && weaponState.sword;
+function controllerAction(side,source,wasPressed,pose,time){
+  const owner=controllerMounts[side==='left'?0:1];
+  const pressed=!!source.gamepad.buttons[0]?.pressed;
+  if(!pose){
+    if(activeWeaponOwner===owner)cancelDraw();
+    if(heldBy===owner)drop();
+    return pressed;
+  }
+  if(pressed&&!wasPressed&&!source.gamepad.buttons[1]?.pressed&&!interactAtHand(owner.getWorldPosition(hand),owner)){
+    if(vrSlots[side]==='Arrow'&&weaponState.bow&&!activeWeaponAction){
+      if(!weaponState.arrow)toggleRightWeapon();
+      triggerStart=null;pulseController(source);startWeaponAction('right',owner);
+    }
+  }
+  if(!pressed&&wasPressed){
+    if(heldBy===owner)drop(true);
+    endInteraction(owner);
+  }
+  return pressed;
 }
 function rotateRig(angle) {
   if (!angle) return;
@@ -955,7 +1219,7 @@ function moveAxis(dx,dz) {
     rig.position.x+=dx; rig.position.z+=dz; head.x+=dx; head.z+=dz;
   }
 }
-let lastBlade=null,previousTime=0;
+let lastBlade=null,lastGuard=null,previousTime=0;
 function updateFrame(time,frame) {
   const dt=Math.min(.05,Math.max(0,(time-previousTime)/1000)); previousTime=time;
   const xr=renderer.xr.isPresenting;
@@ -963,13 +1227,22 @@ function updateFrame(time,frame) {
   let balls=null, travel=null, controls={},viewerPose=null;
   if (xr) {
     viewerPose=updateXR(frame);
-    if (!viewerPose) { resetHands(); lastHead=null; return; }
+    if (!viewerPose) { paper.mesh.visible=false; resetHands(true); lastHead=null; return; }
     // Keep the virtual body outside walls when the player physically steps into one.
     if (lastHead && world.blocked(head.x,head.z,bodyY,.27,crouched ? 1.2 : 1.65)) {
       rig.position.x+=lastHead.x-head.x; rig.position.z+=lastHead.z-head.z;
       head.x=lastHead.x; head.z=lastHead.z;
     }
     const sources=renderer.xr.getSession()?.inputSources ?? [];
+    balls=readInputBalls(frame,renderer.xr.getReferenceSpace(),sources);
+    for (const [i,side] of ['left','right'].entries()) {
+      const pose=balls.controllers[side];
+      if(pose)gripPose(controllerMounts[i],pose,false);
+      else if(heldBy===controllerMounts[i])drop();
+    }
+    const inputs={};
+    for(const source of sources)if(!source.hand&&source.gamepad)inputs[source.handedness]={pad:source.gamepad,source};
+    updatePack(balls,inputs,viewerPose,time);
     let manualStick=false,leftSeen=false,rightSeen=false;
     for (const source of sources) {
       if (source.hand || !['left','right'].includes(source.handedness)) continue;
@@ -978,84 +1251,81 @@ function updateFrame(time,frame) {
       const stickActive=Math.hypot(sx,sy)>.01 || click;
       controls[source.handedness]={x:sx,y:sy,stickActive,pad};
       manualStick ||= stickActive;
+      const side=source.handedness,pose=balls.controllers[side];
       if (source.handedness==='left') {
         leftSeen=true;
-        const x=!!pad.buttons[4]?.pressed, y=!!pad.buttons[5]?.pressed;
-        if (x&&!lastX) togglePanel();
-        if (y&&!lastY) { toggleLeftWeapon(); pulseController(source,equippedOnSide('left')); }
-        const trigger=!!pad.buttons[0]?.pressed;
-        if (trigger&&!lastLeftTrigger) startWeaponAction('left',grips[0]);
-        if (!trigger&&lastLeftTrigger) endInteraction(grips[0]);
-        lastLeftTrigger=trigger;
+        const y=!!pad.buttons[5]?.pressed;
+        if(inventoryActive()||blockedInput.has(side)){
+          lastY=y;lastLeftTrigger=!!pad.buttons[0]?.pressed;
+          if(inventoryActive())continue;
+        }else{
+          if(easyEquip.checked&&y&&!lastY)setEquipped('left',!handHasWeapon('left'),source);
+          lastLeftTrigger=controllerAction('left',source,lastLeftTrigger,pose,time);
+        }
         if (click&&!lastSprintClick) {
           sprintLocked=toggleSprintLock(sprintLocked);
         }
-        lastX=x; lastY=y; lastSprintClick=click;
+        lastY=y; lastSprintClick=click;
         mx=sx; mz=sy; sprint=sprintLocked;
       } else if (source.handedness==='right') {
         rightSeen=true;
+        if(inventoryActive()){
+          lastRightTrigger=!!pad.buttons[0]?.pressed;
+          continue;
+        }
         turn=sx;
         const a=!!pad.buttons[4]?.pressed, b=!!pad.buttons[5]?.pressed;
         if (a&&!lastJump) jump();
-        if (b&&!lastB && weaponState.set!=='bow') { toggleRightWeapon(); pulseController(source,equippedOnSide('right')); }
-        const trigger=!!pad.buttons[0]?.pressed;
-        if (trigger&&!lastRightTrigger && !activeWeaponAction) {
-          if (weaponState.bow) {
-            if (!weaponState.arrow) toggleRightWeapon();
-            triggerStart=null;
-            pulseController(source);
-          }
-          startWeaponAction('right',grips[1]);
+        if(blockedInput.has(side))lastRightTrigger=!!pad.buttons[0]?.pressed;
+        else {
+          if(easyEquip.checked&&b&&!lastB&&vrSlots.right!=='Arrow')setEquipped('right',!handHasWeapon('right'),source);
+          lastRightTrigger=controllerAction('right',source,lastRightTrigger,pose,time);
         }
-        if (!trigger&&lastRightTrigger) endInteraction(grips[1]);
-        lastRightTrigger=trigger;
         if (click&&!lastCrouch) toggleCrouch();
         lastJump=a; lastB=b; lastCrouch=click;
       }
     }
-    if (!leftSeen) { if (lastLeftTrigger) endInteraction(grips[0]); lastX=lastY=lastSprintClick=lastLeftTrigger=false; }
-    if (!rightSeen) { if (lastRightTrigger && activeWeaponOwner===grips[1]) cancelDraw(); lastJump=lastB=lastCrouch=lastRightTrigger=false; }
-    for (const side of ['left','right']) {
-      if (controls[side]) {
-        const weaponLabel=weaponState.set==='bow'
-          ? side==='left' ? 'BOW' : 'ARROW'
-          : weaponState.set==='sword'
-            ? side==='left' ? 'SHIELD' : 'SWORD'
-            : side==='left' ? 'BOW' : 'SWORD';
-        controls[side].labels=buttonLabels(controls[side].pad,side,crouched,weaponLabel);
-      }
-    }
-    balls=readInputBalls(frame,renderer.xr.getReferenceSpace(),sources);
-    for (const [i,side] of ['left','right'].entries()) {
-      const pose=balls.controllers[side];
-      if (pose) gripPose(controllerMounts[i],pose,false);
-    }
-    updatePalmInventory(balls.hands,viewerPose);
+    if (!leftSeen) { if (activeWeaponOwner===controllerMounts[0])cancelDraw(); lastY=lastSprintClick=lastLeftTrigger=false; }
+    if (!rightSeen) { if (lastRightTrigger && activeWeaponOwner===controllerMounts[1]) cancelDraw(); lastJump=lastB=lastCrouch=lastRightTrigger=false; }
     for (const side of ['left','right']) weaponTracking[side]=balls.hands[side] ? 'hand' : balls.controllers[side] ? 'controller' : 'none';
     syncWeaponVisuals();
-    const viewOrientation=new THREE.Quaternion(viewerPose.transform.orientation.x,viewerPose.transform.orientation.y,
-      viewerPose.transform.orientation.z,viewerPose.transform.orientation.w).invert();
-    const viewPosition=new THREE.Vector3(viewerPose.transform.position.x,viewerPose.transform.position.y,viewerPose.transform.position.z);
-    travel=statusPanel.visible ? moveMode.update(viewerPose,{}, {},dt) : moveMode.update(viewerPose,balls.hands,balls.controllers,dt);
+    const open={};
+    if(!inventoryActive()&&!activeWeaponAction&&!held&&!weaponState.arrow){
+      for(const side of sides){
+        if(handHasWeapon(side)||carried[side]||blockedInput.has(side))continue;
+        const tracked=balls.hands[side],buttons=inputs[side]?.pad.buttons;
+        if(tracked?.open&&tracked.gesture==='OPEN')open[side]=tracked.center;
+        else if(!tracked&&buttons&&!buttons[0]?.pressed&&!buttons[1]?.pressed)open[side]=balls.controllers[side]?.center;
+      }
+    }
+    if(wave.update(viewerPose,open,time))adventure.greet(head,forward);
+    travel=inventoryActive() ? moveMode.update(viewerPose,{}, {},dt) : moveMode.update(viewerPose,balls.hands,balls.controllers,dt);
     if (travel.active && !manualStick) {
       mx=travel.lateral; mz=-travel.forward; handMovement=true;
-      sprint=!crouched && (!!travel.sprint || sprintLocked);
+      sprint=!travel.precision&&!crouched && (!!travel.sprint || sprintLocked);
       turn=travel.twist ?? 0;
     }
-    const handFlicks=handFlickDetector.update(balls.hands,dt,time);
+    if(grounded)jumpMomentum.setScalar(0);
+    if(inventoryActive()||manualStick||travel.staggered||travel.stop)recentPoint=null;
+    else if(handMovement&&grounded)recentPoint={mx,mz,sprint,time};
+    const handFlicks=handFlickDetector.update(inventoryActive()?{}:balls.hands,dt,time);
     const bothPinched=balls.hands.left?.gesture==='PINCH' && balls.hands.right?.gesture==='PINCH';
-    if (!statusPanel.visible && bothPinched && handFlicks.down) {
+    if (!inventoryActive() && bothPinched && handFlicks.down) {
       if (!crouched) toggleCrouch();
       handCrouchGestureUntil=time+550;
-    } else if (!statusPanel.visible && bothPinched && handFlicks.up && crouched) {
+    } else if (!inventoryActive() && bothPinched && handFlicks.up && crouched) {
       toggleCrouch(); handCrouchGestureUntil=time+550;
-    } else if (!statusPanel.visible && time>=handCrouchGestureUntil && handFlicks.up && !crouched) {
-      if (handFlicks.upSides.some(side=>balls.hands[side]?.open && balls.hands[side].gesture==='OPEN')) jump();
+    } else if (!inventoryActive() && time>=handCrouchGestureUntil && handFlicks.jump && grounded) {
+      jump();
+      if(recentPoint&&time-recentPoint.time<=220){
+        right.crossVectors(forward,up).normalize();
+        jumpMomentum.copy(right).multiplyScalar(recentPoint.mx).addScaledVector(forward,-recentPoint.mz)
+          .multiplyScalar(WALK_SPEED*(recentPoint.sprint?SPRINT_MULTIPLIER:1));
+      }
     }
+    if(manualStick||inventoryActive())jumpMomentum.setScalar(0);
     rotateRig(turnControl.angle(turn,dt,turnOption.value));
-    const travelling=travel.active && !manualStick &&
-      (Math.hypot(travel.forward,travel.lateral)>.08 || Math.abs(travel.twist)>.15);
-    updateHandMarkers(balls.hands,travelling);
+    updateHandMarkers(balls.hands,viewerPose,time);
   } else {
     if (desktop) {
       const look=touchControls.sticks.right;
@@ -1074,22 +1344,21 @@ function updateFrame(time,frame) {
       touchControls.setStickIndicator('left',mx,mz);
       touchControls.setActionState('sprint',sprint,true,sprintLocked);
       touchControls.setActionState('crouch',crouched,true);
-      touchControls.setActionState('inventory',statusPanel.visible,true);
+      touchControls.setActionState('inventory',inventoryActive(),true);
     }
   }
+  if(inventoryActive()){mx=mz=turn=0;}
   if (sprint && crouched) sprint=false;
   if (xr || desktop) {
     right.crossVectors(forward,up).normalize();
     const length=handMovement ? 1 : Math.max(1,Math.hypot(mx,mz));
     const speed=WALK_SPEED*(crouched ? .55 : sprint ? SPRINT_MULTIPLIER : 1)*dt/length;
-    const dx=(right.x*mx-forward.x*mz)*speed, dz=(right.z*mx-forward.z*mz)*speed;
+    const glide=xr&&!grounded&&jumpMomentum.lengthSq()>.01;
+    const dx=glide?jumpMomentum.x*dt:(right.x*mx-forward.x*mz)*speed;
+    const dz=glide?jumpMomentum.z*dt:(right.z*mx-forward.z*mz)*speed;
     // Small steps prevent passing through thin obstacles at low frame rates.
     const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.1));
     for (let i=0;i<steps;i++) { moveAxis(dx/steps,0); moveAxis(0,dz/steps); }
-    if (jumpMomentum.lengthSq()>.01) {
-      moveAxis(jumpMomentum.x*dt,jumpMomentum.z*dt);
-      jumpMomentum.multiplyScalar(Math.exp(-4.5*dt));
-    } else jumpMomentum.set(0,0,0);
     const floor=world.floorHeight(head.x,head.z);
     if (grounded && bodyY>=floor && bodyY-floor<.3) bodyY=floor;
     else {
@@ -1121,15 +1390,29 @@ function updateFrame(time,frame) {
     }
   }
   sky.position.copy(head);
-  adventure.update(dt,head,time,viewerPose,xr||desktop);
+  shieldRaised=false;
+  if(xr&&!inventoryActive()&&propFor(weaponState.bow?'Bow':'Shield')?.visible){
+    const guard=propFor(weaponState.bow?'Bow':'Shield');
+    const offset=guard.getWorldPosition(new THREE.Vector3()).sub(head);
+    shieldRaised=weaponState.shield&&offset.y>-.58&&offset.dot(forward)>.12;
+    if(lastGuard&&dt>0&&offset.distanceTo(lastGuard)<.45&&offset.dot(forward)-lastGuard.dot(forward)>dt*1.3){
+      adventure.melee(head,offset.clone().setY(0).normalize(),false);
+    }
+    lastGuard=offset;
+  }else lastGuard=null;
+  const torchMount=xr?propFor('Torch'):weaponModels.left.desktop.torch;
+  if(!xr&&torchMount)torchMount.position.set(-Math.min(.32,camera.aspect*.29),-.255,-.63);
+  world.flame=torch.update(torchMount?.visible?torchMount:null,time,dt);
+  adventure.update(dt,head,time,viewerPose,(xr||desktop)&&!inventoryActive());
   updateBashPresentation();
   updateBowDrawPresentation();
-  gauntlets({balls,desktop,weapons:weaponModels,mounts:controllerMounts,enabled:showHands.checked,time,heldBy});
-  if(xr && weaponState.sword && balls?.hands.right) {
-    const blade=weaponModels.right.hand.sword;
-    const tip=blade.localToWorld(temp.set(0,.88,0));
+  gauntlets({balls,desktop,weapons:weaponModels,mounts:controllerMounts,enabled:showHands.checked,time,heldBy,
+    controls,gripping:side=>!!carried[side]||packOpen&&holder===side||mapOpen&&previousGrab[side]});
+  if(xr&&!inventoryActive()&&weaponState.sword&&propFor('Sword')?.visible){
+    const blade=propFor('Sword');
+    const tip=blade.localToWorld(temp.set(0,.88,0)).sub(head);
     if(lastBlade && dt>0 && tip.distanceTo(lastBlade)>dt*1.45 && tip.distanceTo(lastBlade)<.65) {
-      adventure.melee(head,hand.copy(tip).sub(head).setY(0).normalize(),true);
+      adventure.melee(head,hand.copy(tip).setY(0).normalize(),true);
     }
     (lastBlade ??= new THREE.Vector3()).copy(tip);
   }else lastBlade=null;
@@ -1139,13 +1422,12 @@ function updateFrame(time,frame) {
   }
   if (!xr) {
     const target=crosshairTarget();
-    const label=held && heldBy==='desktop' ? 'Throw orb (E)' : target?.label ?? '';
+    const label=journey.selected?'Eat Apple':held && heldBy==='desktop' ? 'Throw orb (E)' : target?.label ?? '';
     touchControls.setInteractLabel(label.replace(' (E)',''),!!label);
   }
   lastHead=xr ? head.clone() : null;
   if (xr && balls) motionDisplay.update(balls,travel,controls,head,dt,{
-    realistic:showHands.checked,near:adventure.near,crouched,mergedGrip:swordSupport ? handMarkers.right.position : null,
-    held,orb:world.orb.position,beacon:new THREE.Vector3(0,1.45,-10),gaze:crosshairTarget()?.kind
+    realistic:showHands.checked,crouched,mergedGrip:swordSupport&&!travel.staggered ? handMarkers.right.position : null
   });
 }
 renderer.setAnimationLoop((time,frame) => {

@@ -15,9 +15,9 @@ Open the local address printed by Vite, usually `http://127.0.0.1:5173`. Select 
 
 Desktop and tablet gameplay keep the yellow movement ball and blue look ball visible in lower-corner 2×2 control grids. All four cells on each side are equal-sized circles. The left grid has Inventory and the yellow joystick on its top row, then Sprint and Interact. The right grid has the blue joystick and Jump on its top row, then Interact and Crouch. Both Interact cells share the green hand-tap icon and turn red when the crosshair targets an object. Grid spacing respects phone safe areas, and the start panel is centered on narrow phone screens.
 
-Use teal for Inventory, magenta for Sprint, green for Interact, indigo for Jump and orange for Crouch. The left and right joystick balls stay yellow and blue. VR controller and hand labels use the same action colors, with nearby Interact targets highlighted red.
+Use teal for Inventory, magenta for Sprint, green for Interact, indigo for Jump and orange for Crouch. The left and right joystick balls stay yellow and blue.
 
-On a phone or tablet, the yellow ball moves and the blue ball looks around. Drag the view to look. Joystick indicators light during active input and follow WASD movement or mouse/touch look input. **Menu** opens the start panel. Tap outside it to resume. Landscape phones keep the title and Menu at the top safe area. Sprint, crouch and inventory buttons toggle on every tap. The Inventory and weapon buttons work by touch, and each control shows its keyboard shortcut. The inventory panel stays in front of the view while you move. Target details stay on the Interact buttons, with no centre-screen interaction prompt. On iPad, the title and Menu button sit 1 cm lower to clear the top system area. The game resizes against iOS's visible viewport when browser chrome changes.
+On a phone or tablet, the yellow ball moves and the blue ball looks around. Drag the view to look. Joystick indicators light during active input and follow WASD movement or mouse/touch look input. **Menu** opens the start panel. Tap outside it to resume. Landscape phones keep the title and Menu at the top safe area. Sprint, crouch and inventory buttons toggle on every tap. The Inventory and weapon buttons work by touch, and each control shows its keyboard shortcut. Inventory pauses travel while you select an item. Target details stay on the Interact buttons, with no centre-screen interaction prompt. On iPad, the title and Menu button sit 1 cm lower to clear the top system area. The game resizes against iOS's visible viewport when browser chrome changes.
 
 Desktop play shows optional fingerless gauntlets and textured Blender weapons. The bow sits below and left of centre and the arrow follows the string through the draw.
 
@@ -47,9 +47,9 @@ For network access from a phone or tablet, use the HTTPS address printed by `npm
 | C | Toggle crouch. Entering crouch cancels Sprint and clears its lock. |
 | E | Use the highlighted interaction. In bow mode, hold to draw and release to fire. |
 | I | Toggle the inventory panel |
-| 1 | Equip or return the left-hand bow or shield |
+| 1 | Equip or return the assigned left-hand item |
 | 2 | Equip or return the sword in melee mode |
-| Q | Use the left-hand interaction. Bash with an equipped bow or shield. |
+| Q | Use the left-hand interaction. Interact at the left hand. |
 
 Space clears crouch. Q performs a short forward bash with an equipped bow or shield. E uses the right-hand interaction, which draws the arrow in bow mode and slashes with a sword in melee mode. When no weapon action applies, the interaction uses the highlighted object action. Equipping the bow with 1 displays it at screen centre. Press 2 to nock an arrow. A short E draw sends a slower, higher lob. A full draw pulls the arrow onto the crosshair and sends it faster. Holding beyond the draw window makes the bow wobble and fire a misaligned shot automatically.
 
@@ -86,24 +86,24 @@ After updating, stop the old server with Control+C and run `npm run quest` again
 | Right stick left or right | Smooth turn, or 15-degree snap turn if selected in the menu |
 | Right stick click | Toggle crouch, moving at 55% of walking speed |
 | Right A | Jump |
-| Left X | Toggle inventory panel |
-| Left Y | Equip or return the left-hand bow or shield |
-| Right B | Equip or return the sword in melee mode |
-| Either grip | Interact with a nearby object using that hand. Grip an orb to hold it, then release to drop or throw |
-| Tracked-hand pinch | Interact with a nearby object using that hand, or select the pointed inventory item |
-| Left trigger | Bash with an equipped bow or shield |
-| Right trigger | Slash with a sword, or hold to nock, pull back and release to shoot |
-| Tracked-hand left fist | Show the left-hand bow or shield while the fist is closed |
-| Tracked-hand right fist | Equip the sword from empty hands |
+| Left grip or fist in front | Hold for folded inventory |
+| Left Y with Easy Equip | Equip or return the assigned left-hand item |
+| Right B with Easy Equip | Equip or return the sword in melee mode |
+| Either grip | Draw or stow at the matching shoulder |
+| Tracked-hand pinch | Interact at that hand |
+| Left trigger | Interact at the left hand |
+| Right trigger | Interact at the right hand, or nock, draw and release an arrow |
+| Tracked-hand left fist | Draw or stow the left item at the shoulder |
+| Tracked-hand right fist | Draw or stow the right item at the shoulder |
 | Right pinch with bow | Produce an arrow, bring it to the string, draw back and release to shoot |
 
-In tracked-hand mode, a closed fist equips the item for that hand. Outside archery, opening or pinching that hand puts its weapon away. Switching from fist to point keeps the weapon visible so Point Motion can be used while armed. Pinch remains available for VR Interact. The left Y and right B controller buttons equip or return their matching items. A controller vibrates on equip and gives a lighter pulse when an item is put away. X toggles Inventory.
+Grab at the matching shoulder to draw. With tracked hands, reach back to stow. On controllers, squeeze the grip at the shoulder again. Easy Equip enables instant Y and B shortcuts.
 
-Face both open palms toward yourself to open Inventory. Keep the left palm facing you while selecting. Tap a card with your right index finger or point and pinch to highlight a selection. Turn the left palm away to close. Point travel pauses during selection. Cards are previews only.
+Hold your left grip or fist to keep the pack visible. Grab the blue edge with the right hand, pull, release the edge and grab a card.
 
 Touch the equipped sword with your open left hand to merge the hand indicators into a larger green ball at the grip. The right hand alone controls sword orientation. Pinch with the left hand or pull it away to release support. On desktop, hold E with an arrow nocked. Release when the ring turns green for gravity compensation. Red indicates overdraw.
 
-Only flicking a fully open hand upward jumps. The Point Motion indicator turns orange while crouched. Pinch both hands and flick down to crouch, then pinch both and flick up to stand. Pointing movement remains available while crouched, with sprint disabled.
+Flick both hands up together, open or pointing, to jump. Jumping clears crouch. The Point Motion indicator turns orange while crouched. Pinch both hands and flick down to crouch, then pinch both and flick up to stand. Pointing movement remains available while crouched, with sprint disabled.
 
 ## Point Motion
 
@@ -111,7 +111,11 @@ Enable hand tracking on Quest. The left ball is yellow and the right ball is blu
 
 Point with one hand to travel in that direction. Point with both hands to travel toward the average direction between them. With at least one hand pointing, bring both hands close together to sprint. A green direction ball displays the travel direction and a double arrow while sprinting. Bringing hands together without pointing does not activate movement or display the green ball.
 
-Moving either joystick overrides Point Motion. A small white dot on the corresponding coloured ball follows the stick. Button labels show pressed controls such as trigger, grab, bow, arrow, shield, sword, sprint and crouch. Click the left stick to toggle continuous Sprint at 2.2 times walking speed. The right stick click toggles crouch. The right stick uses the selected turn mode. Tracked hands show individual gesture labels and icons for pinch, point, fist and open. Grip or pinch an orb to pick it up, then release to drop or throw it.
+Raise the index and middle fingers on one hand with the other fingers tucked to stop both pointing hands. Keep the index aimed and slowly curl the middle finger to increase speed. A full curl restores normal travel and sprint.
+
+Face a nearby villager and wave an empty open hand back and forth at head height. With controllers, wave with grip and trigger released. Their reply floats above them and is saved under Quests. Waving at a seller never buys an apple. Use Interact to purchase.
+
+Moving either joystick overrides Point Motion. A small white dot on the corresponding coloured ball follows the stick. Click the left stick to toggle continuous Sprint at 2.2 times walking speed. The right stick click toggles crouch. The right stick uses the selected turn mode. Use a trigger or pinch on an orb to pick it up, then release to drop or throw it.
 
 The app requests 90 Hz or 72 Hz when the headset reports support. Actual frame rate and comfort need measurement on the headset.
 
@@ -123,8 +127,8 @@ The app requests 90 Hz or 72 Hz when the headset reports support. Actual frame r
 4. Walk toward a wall, planter and column. Confirm the player cannot pass through them.
 5. Walk up and down the ramp, then check jumping and landing.
 6. Try desktop movement, keyboard and touch weapon controls, then interact with the beacon and orb.
-7. Equip with a left fist and right pinch, then try left Y and right B on controllers. Nock an arrow by bringing the right pinch close to the bow, pull back and release the pinch to fire. Equip the sword and shield, then test both Interact hands.
-8. In hand mode, point-then-pinch an Inventory card, flick an open hand upward, and try the two-hand pinch crouch/stand gesture.
+7. Assign Bow and equip with a left fist at the shoulder and right pinch, then enable Easy Equip and try left Y and right B on controllers. Nock an arrow by bringing the right pinch close to the bow, pull back and release the pinch to fire. Equip the sword and shield, then test both Interact hands.
+8. Grab an Inventory card. Flick both hands upward while pointing and while crouched. Check that one hand alone never jumps.
 9. Measure frame timing on Quest 3 before treating 72 FPS as achieved.
 
 ## Project files
@@ -134,7 +138,7 @@ The app requests 90 Hz or 72 Hz when the headset reports support. Actual frame r
 - `src/prayer-travel.js` contains hand tracking and Point Motion recognition.
 - `src/hand-motion.js` detects hand flicks for jump and crouch gestures.
 - `src/motion-display.js` draws the balls, symbols and joystick indicators.
-- `src/vr-controls.js` handles turn modes and controller labels.
+- `src/vr-controls.js` handles turn modes and stick input.
 - `src/touch-controls.js` handles touch joysticks and buttons.
 - `src/style.css` and `index.html` contain the menu and desktop HUD.
 - `assets/blender/kingdom-hands.blend` is the Blender source for the first-person hands, weapon meshes and animation clips.
@@ -142,13 +146,13 @@ The app requests 90 Hz or 72 Hz when the headset reports support. Actual frame r
 
 ### VR equipment
 
-Use a left fist followed by a right pinch, or Y then hold the right trigger for archery. The trigger nocks immediately. With hands, bring the pinch to the string. Pull back and release to fire. Pull sideways to disengage. Draw distance controls power. For melee start with the right fist or B, then add the shield with the left fist or Y. The editable weapons are in assets/blender/armoury.blend.
+Take Bow & Arrow with the right hand. Release the pack and pass the bow to your left hand if preferred. Use the free trigger or pinch to draw. The editable weapons are in assets/blender/armoury.blend.
 
 Arrows are unlimited. The last ten hits remain embedded. Desktop and VR share the Blender models and procedural material textures.
 
 ## v0.1.20 · Beyond Dawnwatch
 
-Start facing the sun seal. Use E, Q, a mouse click or Interact to turn it. In VR, approach the seal, then pinch or squeeze a grip within reach. Twisting your wrist speeds the assisted turn. The gate stays open for the session. The courtyard practice equipment is behind the starting position.
+Start facing the sun seal. Use E, Q, a mouse click or Interact to turn it. In VR, approach the seal, then pinch or pull a trigger within reach. Twisting your wrist speeds the assisted turn. The gate stays open for the session. The courtyard practice equipment is behind the starting position.
 
 - A new Shift press or the desktop Sprint button stands you up before sprinting if there is clearance. Crouch still cancels Sprint.
 - Show gauntlets uses live finger poses for hand tracking and posed gloves for controllers and desktop. Disable this option for VR hand balls and a clear desktop view.
@@ -160,6 +164,53 @@ Start facing the sun seal. Use E, Q, a mouse click or Interact to turn it. In VR
 
 In Brackenford, look for the Copper Hart, Birch & Barley and the blacksmith. Mistwatch has the Lantern Inn, River Goods and the carpenter. Look for a mug, scales, hammer or saw above each entrance.
 
-Aim at a door and press **E**, click or tap Interact. In VR, pinch or squeeze a grip at the door. Businesses always open. Knock at a home to find out whether the resident welcomes visitors. Empty homes are unlocked and you can always leave from inside.
+Aim at a door and press **N** to knock. Press **E**, click or tap Interact to lower the handle, then walk forward. In VR, tap the door with your fist or a held grip to knock. Grab the brass lever, pull down and push the door with your hand or body. Businesses always open. Knock at a home to find out whether the resident welcomes visitors. Empty homes are unlocked and you can always leave from inside.
 
-The striped stalls sell healing apples while their vendors are behind the counter. Start with five coins and earn another for every wolf defeated. Aim at the seller and use **Apple · 1 coin** to buy one and restore health.
+The striped stalls sell healing apples while their vendors are behind the counter. Start with five coins and earn another for every wolf defeated. Aim at the seller and use **Apple · 1 coin** to put one in your inventory.
+
+
+## v0.2.2 · The Forgotten Valley
+
+- Press I or tap Inventory. Choose Apple, then use either red Eat Apple control, E or a click. The pack starts with one apple. Map opens the chart. Click the chart to zoom and use Escape, I or the close button to return.
+- Ask an innkeeper, a smith and a shopkeeper about the valley. Find Alden at Moon Lodge in northern Mistwatch. Take the chart from his chest and follow the marked mountain route. After crossing, head east to Ravenfield or west to the woods. Inventory shows the current objective. Discoveries, items and progress last until reload.
+
+## v0.2.4 · Nights at Dawnwatch
+
+- Each day and night together last four minutes of play. Open Inventory with I, a tap or a left grab.
+- The map and torch each take one slot. Apples and draughts each take one more. After three wolf kills, collect Wolfbane from Una. Choose it to drink it and restore health. If the pack is full, use an item and talk to her again.
+- Wolves patrol, weave during pursuit and back away after biting. Villagers flee nearby wolves. Una returns to Brackenford after handing over Wolfbane. Villagers go to bed at dusk and return at dawn. Taverns remain accessible overnight.
+- Facing the gate, turn right to find Dawnwatch Cottage. Open the door, approach either bed and use Sleep until dawn to restore health and advance to morning. The archery stand is on the left.
+- VR compatibility mode keeps dynamic shadows disabled. Turn it off before entering VR to enable sun and moon shadows.
+
+
+## v0.2.5 · Handheld torch and VR equipment
+
+Enable **Easy Equip** for the Y and B shortcuts. An empty tracked hand can finish grabbing within 450 ms of leaving its shoulder.
+
+- Swing the sword, raise the shield in front of you to block, or thrust the shield or bow to bash. Trigger or pinch interacts with objects in reach before nocking an arrow.
+- Interact at either side of the gate, on the opposite courtyard wall, or at the cottage brackets to leave the torch burning. Retrieve it at the same bracket. The pack reserves its space while it is on the wall.
+
+## v0.2.7 · Dawnwatch Training Camp
+
+Turn around at the gate and follow the paved lane past the beacon to the southern practice range. Six boards cover controller and hand archery, the pack, the map, melee and torch brackets.
+
+- Hold your left grip or make a left fist with empty hands. Keep holding throughout. The folded pack follows your wrist.
+- Grab the blue edge with your right hand and pull. Release that edge to keep the pack flat. Release your left grip to dismiss it.
+- Grab a card with the right hand. Equipment stays equipped and the pack refolds. Hold food or Wolfbane to your mouth to use it, or release to return it.
+- The 16 spaces include the map, torch, bow with unlimited arrows, sword and shield. Passing equipment swaps the two shoulder assignments.
+- Grab the map with the right hand. Grab the free edge with the left and spread. Release the left or spread past 82 cm to refold. Release the right to dismiss.
+- On desktop and touch, click or tap a card. Use the hand selectors above the grid to change the assignments for 1 and 2.
+
+## v0.2.9 · Weapon handoff
+
+Controller hands use the same wrist and finger geometry as tracked hands. Grip curls the fingers around a handle, trigger pinches and both buttons make a fist. The headset continues to drive tracked fingers directly.
+
+Keep your hands side by side at a similar distance from your head for Point Motion and transfers. Staggering them for archery stops pointing travel and hides the direction ball.
+
+Bring an empty open hand close to the weapon, then grip or make a fist. The pass happens immediately, even if the original hand is open. Finish or cancel a bow draw before passing it.
+
+## v0.3.1 · Quieter VR
+
+- Inventory shows your health on each page. Pick a bottom tab by clicking it or grabbing it in VR. Quests keeps the objective and eight recent updates. Grab the text to advance through longer entries. Help covers movement, equipment, doors and food.
+- Grab or interact with an apple at the striped markets after dark. It takes one space in the pack and costs no coins. The stalls refill at dawn.
+- Enable **Autoload Arrows** on the start panel to nock an arrow when you equip the desktop bow and after each shot. Leave it off for manual nocking with **2**.
