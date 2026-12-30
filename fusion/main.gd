@@ -21,6 +21,11 @@ const TARGET = Vector3(0, 1.25, -1.38)
 func _ready():
 	build_room()
 	reset_puzzle()
+	if OS.has_feature("web"):
+		setup_desktop()
+		setup_web_xr()
+		update_status()
+		return
 	var interface = XRServer.find_interface("OpenXR")
 	if interface and interface.initialize():
 		xr_active = true
@@ -142,7 +147,8 @@ func setup_xr():
 	origin.add_child(xr_camera)
 	for side in ["left", "right"]:
 		var hand = XRController3D.new()
-		hand.tracker = "/user/hand/" + side
+		hand.tracker = side + "_hand" if OS.has_feature("web") else "/user/hand/" + side
+		hand.pose = "grip" if OS.has_feature("web") else "default"
 		origin.add_child(hand)
 		hand.button_pressed.connect(_on_xr_pressed.bind(hand))
 		hand.button_released.connect(_on_xr_released.bind(hand))
@@ -241,7 +247,7 @@ func _on_xr_released(action, hand: XRController3D):
 
 func _process(delta):
 	if xr_active:
-		var axis = hands[0].get_vector2("primary")
+		var axis = hands[0].get_vector2("thumbstick" if OS.has_feature("web") else "primary")
 		if axis.length() > 0.2:
 			var f = -xr_camera.global_transform.basis.z
 			var r = xr_camera.global_transform.basis.x
@@ -302,3 +308,69 @@ func update_status():
 		status.text = message
 	if hud:
 		hud.text = message + "\n\nWASD move  |  Mouse look  |  Click grab / release\nR reset  |  Esc release mouse"
+var webxr_interface
+var web_vr_supported = false
+var web_button: Button
+
+func setup_web_xr():
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var layer = CanvasLayer.new()
+	add_child(layer)
+	web_button = Button.new()
+	web_button.text = "Checking VR..."
+	web_button.position = Vector2(24, 200)
+	web_button.disabled = true
+	layer.add_child(web_button)
+	web_button.pressed.connect(_web_enter)
+	webxr_interface = XRServer.find_interface("WebXR")
+	if webxr_interface == null:
+		web_button.text = "VR unavailable"
+		return
+	webxr_interface.session_supported.connect(_web_supported)
+	webxr_interface.session_started.connect(_web_started)
+	webxr_interface.session_ended.connect(_web_ended)
+	webxr_interface.session_failed.connect(_web_failed)
+	webxr_interface.is_session_supported("immersive-vr")
+
+func _web_supported(mode: String, supported: bool):
+	if mode != "immersive-vr":
+		return
+	web_vr_supported = supported
+	web_button.disabled = not supported
+	web_button.text = "Enter VR" if supported else "VR unavailable"
+
+func _web_enter():
+	if not web_vr_supported:
+		return
+	webxr_interface.session_mode = "immersive-vr"
+	webxr_interface.requested_reference_space_types = "local-floor"
+	webxr_interface.required_features = "local-floor"
+	if not webxr_interface.initialize():
+		web_button.text = "VR failed to start"
+
+func _web_started():
+	setup_xr()
+	xr_camera.current = true
+	xr_active = true
+	get_viewport().use_xr = true
+	hud.get_parent().visible = false
+	web_button.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func _web_ended():
+	get_viewport().use_xr = false
+	xr_active = false
+	held.clear()
+	hands.clear()
+	origin.queue_free()
+	origin = null
+	xr_camera = null
+	camera.current = true
+	hud.get_parent().visible = true
+	web_button.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	update_status()
+
+func _web_failed(message: String):
+	web_button.text = "VR failed; try again"
+	push_warning("WebXR: " + message)
