@@ -4,251 +4,124 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>if (location.port === '8443' && /^(localhost$|127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname)) import('/local-bar.js')</script>
   <title>VR Games</title>
-  <meta name="theme-color" content="#090e1b">
+  <meta name="theme-color" content="#10141c">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="VR Games">
   <link rel="manifest" href="./_assets/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./_assets/icon.svg">
   <link rel="apple-touch-icon" sizes="180x180" href="./_assets/apple-touch-icon.png">
   <style>
-    * {
-      box-sizing: border-box;
-    }
+        :root {
+            color-scheme: dark;
+            font-family: system-ui, sans-serif;
+            background: #10141c;
+            color: #eef1f6;
+        }
 
-    :root {
-      color-scheme: dark;
-      font-family: system-ui, sans-serif;
-      background: #090e1b;
-      color: #f4f7ff;
-    }
+        * {
+            box-sizing: border-box;
+        }
 
-    body {
-      margin: 0;
-      background: radial-gradient(circle at 85% 0%, #253356 0, transparent 35%), #090e1b;
-      min-height: 100vh;
-    }
+        body {
+            margin: 0;
+            padding: 28px 24px;
+        }
 
-    main {
-      max-width: 1100px;
-      margin: auto;
-      padding: 64px 24px 36px;
-    }
+        h1,
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+            gap: 12px;
+        }
 
-    .eyebrow {
-      color: #83e4d4;
-      letter-spacing: .18em;
-      text-transform: uppercase;
-      font-size: .75rem;
-      font-weight: 700;
-    }
+        .tile {
+            background: #1a2230;
+            border: 1px solid #303b4d;
+            border-radius: 12px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 12px;
+            min-height: 92px;
+        }
 
-    h1 {
-      font-size: clamp(3rem, 8vw, 6rem);
-      letter-spacing: -.06em;
-      line-height: .98;
-      margin: 18px 0;
-    }
+        .name {
+            font-weight: 600;
+            font-size: 14px;
+            overflow-wrap: anywhere;
+        }
 
-    h1 span {
-      color: #9faeff;
-    }
+        .start {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 6px 12px;
+            border-radius: 8px;
+            background: #b8d2ff;
+            color: #14233a;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 700;
+            align-self: flex-start;
+        }
 
-    .intro {
-      color: #b9c4dc;
-      max-width: 38rem;
-      line-height: 1.6;
-      font-size: 1.1rem;
-    }
-
-    section {
-      margin-top: 64px;
-    }
-
-    .heading {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: end;
-      justify-content: space-between;
-      gap: 16px;
-    }
-
-    h2 {
-      font-size: 1.5rem;
-      margin: 0;
-    }
-
-    .tools {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-
-    input,
-    button {
-      font: inherit;
-      border: 1px solid #46516c;
-      border-radius: 10px;
-      padding: 11px 14px;
-      background: #121b2d;
-      color: #f4f7ff;
-    }
-
-    button {
-      cursor: pointer;
-    }
-
-    button:hover,
-    button:focus-visible,
-    input:focus-visible {
-      border-color: #83e4d4;
-      outline: 2px solid #83e4d4;
-      outline-offset: 2px;
-    }
-
-    #status {
-      color: #b9c4dc;
-      min-height: 1.5em;
-      font-size: .9rem;
-      margin: 20px 0;
-    }
-
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
-      gap: 14px;
-    }
-
-    .card {
-      min-height: 160px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 30px;
-      padding: 24px;
-      color: inherit;
-      text-decoration: none;
-      border: 1px solid #34425c;
-      border-radius: 16px;
-      background: linear-gradient(145deg, #1a2942, #111a2b);
-      transition: transform .2s, border-color .2s;
-    }
-
-    .card:hover,
-    .card:focus-visible {
-      transform: translateY(-3px);
-      border-color: #83e4d4;
-      outline: 2px solid #83e4d4;
-      outline-offset: 2px;
-    }
-
-    .card strong {
-      font-size: 1.4rem;
-      letter-spacing: -.02em;
-      overflow-wrap: anywhere;
-    }
-
-    .card span {
-      color: #83e4d4;
-      font-size: .8rem;
-      font-weight: 700;
-      letter-spacing: .06em;
-      text-transform: uppercase;
-    }
-
-    footer {
-      margin-top: 64px;
-      color: #9baac4;
-      line-height: 1.6;
-      font-size: .9rem;
-      border-top: 1px solid #34425c;
-      padding-top: 24px;
-    }
-
-    footer a {
-      color: #b3c4ff;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .card {
-        transition: none;
-      }
-    }
-  </style>
+        .start:hover {
+            background: #cde0ff;
+        }
+    </style>
 </head>
 
 <body>
-  <main>
-    <header>
-      <p class="eyebrow">Damiandurnford / VR</p>
-      <h1>Step into<br><span>another world.</span></h1>
-      <p class="intro">Explore the VR experiences in this collection. The list checks the repository automatically, so
-        new games can appear without editing this page.</p>
-    </header>
-    <section aria-labelledby="collection-title">
-      <div class="heading">
-        <h2 id="collection-title">Available experiences</h2>
-        <div class="tools"><input id="search" type="search" placeholder="Search games" aria-label="Search games"><button
-            id="refresh" type="button">Refresh list</button></div>
-      </div>
-      <p id="status" role="status" aria-live="polite">Checking for games...</p>
-      <div id="games" class="grid"></div>
-      <noscript>Enable JavaScript to load the game list. You can also browse the repository below.</noscript>
-    </section>
-    <footer>
-      <p>Discovered from top-level folders containing an <code>index.html</code> on the main branch. Add a new game in
-        its own folder and push it to main; GitHub Pages may take a moment to deploy.</p>
-      <p><a href="https://github.com/damiandurnford/vr">Browse the repository</a></p>
-    </footer>
-  </main>
-  <script>
-    const api = 'https://api.github.com/repos/damiandurnford/vr/git/trees/main?recursive=1';
-    const list = document.getElementById('games');
-    const status = document.getElementById('status');
-    const search = document.getElementById('search');
-    const refresh = document.getElementById('refresh');
-    let games = [], synced = false, issue = '', updated = '', loading = false;
-    const titleFor = name => name.replace(/[-_]+/g, ' ').replace(/\b\w/g, ch => ch.toUpperCase());
-    function render() {
-      const query = search.value.trim().toLowerCase();
-      const shown = games.filter(name => titleFor(name).toLowerCase().includes(query));
-      list.replaceChildren();
-      shown.forEach(name => {
-        const card = document.createElement('a');
-        card.className = 'card';
-        card.href = 'https://damiandurnford.github.io/vr/' + encodeURIComponent(name) + '/index.html';
-        const title = document.createElement('strong');
-        title.textContent = titleFor(name);
-        const action = document.createElement('span');
-        action.textContent = 'Open experience →';
-        card.append(title, action);
-        list.append(card);
-      });
-      status.textContent = issue || (synced ? `${shown.length} of ${games.length} experiences · checked ${updated}` : 'Checking for games...');
-    }
-    async function load() {
-      if (loading) return;
-      loading = true; refresh.disabled = true; status.textContent = 'Checking for games...';
-      try {
-        const response = await fetch(api, { cache: 'no-store' });
-        if (!response.ok) throw new Error('GitHub request failed');
-        const data = await response.json();
-        if (!Array.isArray(data.tree)) throw new Error('Invalid repository response');
-        games = [...new Set(data.tree.filter(item => item.type === 'blob').map(item => item.path.match(/^([^/]+)\/index\.html$/i)).filter(Boolean).map(match => match[1]))].sort((a, b) => a.localeCompare(b));
-        synced = true;
-        updated = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        issue = data.truncated ? 'GitHub returned an incomplete list. Try again later.' : '';
-      } catch (error) {
-        issue = synced ? 'Could not refresh. Showing the last loaded list; try again later.' : 'Could not load the list. Check your connection or try again later.';
-      } finally {
-        loading = false; refresh.disabled = false; render();
-      }
-    }
-    search.addEventListener('input', render);
-    refresh.addEventListener('click', load);
-    load();
-    setInterval(load, 300000);
-  </script>
+    <h1>VR Games</h1>
+    <main class="grid" id="games"></main>
+    <noscript>Enable JavaScript to list games.</noscript>
+    <p><a style="color: #9aa8ba; font-size: 13px" href="https://github.com/damiandurnford/vr">Browse the repository</a></p>
+    <script>
+        const fallback = ["apricot", "breach", "citadel", "dust", "escape", "fusion", "gubbins", "kingdom", "storm", "tower", "vista"];
+        const api = 'https://api.github.com/repos/damiandurnford/vr/git/trees/main?recursive=1';
+
+        function render(names) {
+            const grid = document.getElementById('games');
+            grid.replaceChildren();
+            for (const name of names) {
+                const tile = document.createElement('div');
+                tile.className = 'tile';
+                const label = document.createElement('div');
+                label.className = 'name';
+                label.textContent = name;
+                const link = document.createElement('a');
+                link.className = 'start';
+                link.href = 'https://damiandurnford.github.io/vr/' + encodeURIComponent(name) + '/index.html';
+                link.textContent = 'Start';
+                link.setAttribute('aria-label', 'Start ' + name);
+                tile.append(label, link);
+                grid.append(tile);
+            }
+        }
+
+        async function refresh() {
+            try {
+                const response = await fetch(api, { cache: 'no-store' });
+                if (!response.ok) return;
+                const { tree, truncated } = await response.json();
+                if (truncated) return;
+                const names = tree
+                    .filter(item => item.type === 'blob' && /^[^/]+\/index\.html$/i.test(item.path))
+                    .map(item => item.path.split('/')[0])
+                    .sort((a, b) => a.localeCompare(b));
+                if (names.length) render(names);
+            } catch {
+                // Keep the current list when GitHub is unavailable.
+            }
+        }
+
+        render(fallback);
+        refresh();
+        setInterval(refresh, 300000);
+    </script>
 </body>
 
 </html>
