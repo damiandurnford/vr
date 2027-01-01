@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <script>if (location.port === '8443' && /^(localhost$|127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname)) import('/local-bar.js')</script>
+  <script>const localCoding = location.port === '8443' && /^(localhost$|127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname); if (localCoding) import('/local-bar.js')</script>
   <title>VR Games</title>
   <meta name="theme-color" content="#10141c">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -26,6 +26,9 @@
 
         body {
             margin: 0;
+        }
+
+        .catalogue {
             padding: 28px 24px;
         }
 
@@ -75,10 +78,12 @@
 </head>
 
 <body>
+    <div class="catalogue">
     <h1>VR Games</h1>
     <main class="grid" id="games"></main>
     <noscript>Enable JavaScript to list games.</noscript>
     <p><a style="color: #9aa8ba; font-size: 13px" href="https://github.com/damiandurnford/vr">Browse the repository</a></p>
+    </div>
     <script>
         const fallback = ["apricot", "breach", "citadel", "dust", "escape", "fusion", "gubbins", "kingdom", "storm", "tower", "vista"];
         const api = 'https://api.github.com/repos/damiandurnford/vr/git/trees/main?recursive=1';
@@ -94,7 +99,7 @@
                 label.textContent = name;
                 const link = document.createElement('a');
                 link.className = 'start';
-                link.href = 'https://damiandurnford.github.io/vr/' + encodeURIComponent(name) + '/index.html';
+                link.href = (localCoding ? '/vr/' : 'https://damiandurnford.github.io/vr/') + encodeURIComponent(name) + '/index.html';
                 link.textContent = 'Start';
                 link.setAttribute('aria-label', 'Start ' + name);
                 tile.append(label, link);
@@ -104,6 +109,13 @@
 
         async function refresh() {
             try {
+                if (localCoding) {
+                    const response = await fetch('/api/folders', { cache: 'no-store' });
+                    if (!response.ok) return;
+                    const { vrFolders } = await response.json();
+                    render(vrFolders.filter(folder => folder.hasIndex).map(folder => folder.name));
+                    return;
+                }
                 const response = await fetch(api, { cache: 'no-store' });
                 if (!response.ok) return;
                 const { tree, truncated } = await response.json();
@@ -114,7 +126,7 @@
                     .sort((a, b) => a.localeCompare(b));
                 if (names.length) render(names);
             } catch {
-                // Keep the current list when GitHub is unavailable.
+                // Keep the current list when the listing is unavailable.
             }
         }
 
